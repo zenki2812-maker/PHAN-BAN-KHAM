@@ -153,6 +153,36 @@
       font-size: 17px;
     }
 
+    .section-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-top h2 {
+      margin: 0;
+    }
+
+    .auth-status {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .auth-unlocked {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .auth-locked {
+      background: #f1f5f9;
+      color: #475569;
+    }
+
     label {
       display: block;
       font-size: 13px;
@@ -181,6 +211,11 @@
       transition: 0.15s;
     }
 
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
     .btn-primary {
       background: var(--primary);
       color: #fff;
@@ -189,7 +224,7 @@
       width: 100%;
     }
 
-    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
 
     .btn-sm {
       padding: 6px 10px;
@@ -202,7 +237,7 @@
       color: var(--text);
     }
 
-    .btn-outline:hover { background: #f8fafc; }
+    .btn-outline:hover:not(:disabled) { background: #f8fafc; }
 
     .btn-success {
       background: var(--success);
@@ -464,7 +499,13 @@
         </div>
 
         <div class="card">
-          <h2>Trạng thái 11 bàn khám hôm nay</h2>
+          <div class="section-top">
+            <h2>Trạng thái 11 bàn khám hôm nay</h2>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="reception-auth-badge" class="auth-status auth-locked">Chỉ xem / Cấp số</span>
+              <button id="btn-toggle-auth" type="button" class="btn-sm btn-outline">Mở khóa tắt bàn</button>
+            </div>
+          </div>
           <div id="reception-desks" class="desks-grid"></div>
         </div>
       </div>
@@ -515,6 +556,10 @@
   </div>
 
   <script>
+    // Đổi mã PIN dưới đây thành mã riêng của bạn trước khi đưa lên GitHub
+    const RECEPTION_ADMIN_PIN = "1951";
+    const AUTH_SESSION_KEY = "phan_ban_kham_reception_unlocked";
+
     const DESKS = [
       "Bàn 1", "Bàn 2", "Bàn 3", "Bàn 4", "Bàn 4A",
       "Bàn 5", "Bàn 6", "Bàn 7", "Bàn 8", "Bàn 9", "Bàn 10"
@@ -529,6 +574,63 @@
       messagingSenderId: "849201756310",
       appId: "1:849201756310:web:9c8b7a6f5e4d3c2b1a0987"
     };
+
+    function isReceptionUnlocked() {
+      try {
+        return sessionStorage.getItem(AUTH_SESSION_KEY) === "1";
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setReceptionUnlocked(unlocked) {
+      try {
+        if (unlocked) {
+          sessionStorage.setItem(AUTH_SESSION_KEY, "1");
+        } else {
+          sessionStorage.removeItem(AUTH_SESSION_KEY);
+        }
+      } catch (e) {}
+      renderAuthUI();
+      renderReceptionDesks();
+    }
+
+    function ensureReceptionPermission() {
+      if (isReceptionUnlocked()) return true;
+      const entered = prompt("Nhập mã quyền điều phối tiếp đón để bật/tắt bàn khám:");
+      if (entered === null) return false;
+      if (entered.trim() === RECEPTION_ADMIN_PIN) {
+        setReceptionUnlocked(true);
+        return true;
+      }
+      alert("Mã quyền không đúng. Chỉ tài khoản tiếp đón được phép bật/tắt bàn.");
+      return false;
+    }
+
+    function renderAuthUI() {
+      const unlocked = isReceptionUnlocked();
+      const badge = document.getElementById("reception-auth-badge");
+      const btn = document.getElementById("btn-toggle-auth");
+      if (!badge || !btn) return;
+
+      if (unlocked) {
+        badge.className = "auth-status auth-unlocked";
+        badge.textContent = "Đã mở quyền tắt/bật bàn";
+        btn.textContent = "Khóa quyền";
+      } else {
+        badge.className = "auth-status auth-locked";
+        badge.textContent = "Chế độ thường (không tắt được bàn)";
+        btn.textContent = "Mở khóa tắt bàn";
+      }
+    }
+
+    document.getElementById("btn-toggle-auth").addEventListener("click", () => {
+      if (isReceptionUnlocked()) {
+        setReceptionUnlocked(false);
+      } else {
+        ensureReceptionPermission();
+      }
+    });
 
     function formatDateVN(dateObj = new Date()) {
       const dd = String(dateObj.getDate()).padStart(2, "0");
@@ -724,35 +826,11 @@
       return DESKS.filter((name) => state.desks[name] && state.desks[name].active);
     }
 
-    function pickDeskForPatient(type, preferredDesk) {
-      const activeDesks = getActiveDesks();
-      if (activeDesks.length === 0) return null;
-
-      if (type === "RETURN" && preferredDesk && state.desks[preferredDesk]?.active) {
-        return preferredDesk;
-      }
-
-      let chosen = activeDesks[state.rrIndex % activeDesks.length];
-      let minLoad = Infinity;
-      activeDesks.forEach((name) => {
-        const d = state.desks[name];
-        const load = d.queue.length + (d.currentCalling ? 1 : 0);
-        if (load < minLoad) {
-          minLoad = load;
-          chosen = name;
-        }
-      });
-
-      const idxInActive = activeDesks.indexOf(chosen);
-      state.rrIndex = (idxInActive + 1) % activeDesks.length;
-      return chosen;
-    }
-
     document.getElementById("issue-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const activeDesks = getActiveDesks();
       if (activeDesks.length === 0) {
-        alert("Hiện không có bàn khám nào đang bật! Vui lòng bật ít nhất 1 bàn.");
+        alert("Hiện không có bàn khám nào đang bật! Vui lòng liên hệ tiếp đón bật bàn.");
         return;
       }
 
@@ -815,6 +893,8 @@
     }
 
     function toggleDesk(deskName) {
+      if (!ensureReceptionPermission()) return;
+
       const next = normalizeState(state, getTodayKey());
       const desk = next.desks[deskName];
       desk.active = !desk.active;
@@ -874,6 +954,7 @@
     function renderReceptionDesks() {
       const wrap = document.getElementById("reception-desks");
       wrap.innerHTML = "";
+      const unlocked = isReceptionUnlocked();
 
       DESKS.forEach((name) => {
         const d = state.desks[name];
@@ -889,8 +970,8 @@
             Đang chờ: <strong>${d.queue.length}</strong> • Đã gọi: <strong>${d.served.length + (d.currentCalling ? 1 : 0)}</strong>
           </div>
           <div style="margin-top:10px;">
-            <button class="btn-sm btn-outline" onclick="toggleDesk('${name}')">
-              ${d.active ? "Tắt bàn" : "Bật bàn"}
+            <button class="btn-sm btn-outline" onclick="toggleDesk('${name}')" title="${unlocked ? "Bật/tắt bàn" : "Chỉ tiếp đón được phép bật/tắt bàn"}">
+              ${unlocked ? (d.active ? "Tắt bàn" : "Bật bàn") : "🔒 Tắt bàn (Tiếp đón)"}
             </button>
           </div>
         `;
@@ -937,9 +1018,7 @@
         <div class="card">
           <div class="desk-header">
             <h2>${selectedStationDesk}</h2>
-            <button class="btn-sm btn-outline" onclick="toggleDesk('${selectedStationDesk}')">
-              ${d.active ? "Tắt bàn này" : "Bật bàn này"}
-            </button>
+            <span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span>
           </div>
 
           <div class="calling-big">
@@ -1086,6 +1165,7 @@
 
     function renderAll() {
       updateDateDisplay();
+      renderAuthUI();
       renderReceptionDesks();
       renderStationView();
       renderSummary();
