@@ -659,6 +659,7 @@
       DESKS.forEach((name) => {
         desks[name] = {
           active: true,
+          lastNumber: 0, // Số thứ tự riêng của từng bàn trong ngày
           currentCalling: null,
           queue: [],
           served: []
@@ -666,7 +667,6 @@
       });
       return {
         date: dateStr,
-        lastTicketNumber: 0,
         rrIndex: 0,
         desks
       };
@@ -677,16 +677,29 @@
       if (!raw || typeof raw !== "object") return base;
 
       base.date = raw.date || dateStr;
-      base.lastTicketNumber = Number(raw.lastTicketNumber) || 0;
       base.rrIndex = Number(raw.rrIndex) || 0;
 
       DESKS.forEach((name) => {
         const d = raw.desks && raw.desks[name] ? raw.desks[name] : {};
+        const queue = Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {});
+        const served = Array.isArray(d.served) ? d.served : Object.values(d.served || {});
+        const currentCalling = d.currentCalling || null;
+
+        // Tính lastNumber an toàn nếu dữ liệu cũ chưa có trường lastNumber
+        const maxExistingNum = Math.max(
+          0,
+          Number(d.lastNumber) || 0,
+          ...queue.map((x) => Number(x && x.number) || 0),
+          ...served.map((x) => Number(x && x.number) || 0),
+          currentCalling ? (Number(currentCalling.number) || 0) : 0
+        );
+
         base.desks[name] = {
           active: typeof d.active === "boolean" ? d.active : true,
-          currentCalling: d.currentCalling || null,
-          queue: Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {}),
-          served: Array.isArray(d.served) ? d.served : Object.values(d.served || {})
+          lastNumber: maxExistingNum,
+          currentCalling,
+          queue,
+          served
         };
       });
 
@@ -826,6 +839,23 @@
       return DESKS.filter((name) => state.desks[name] && state.desks[name].active);
     }
 
+    function issueTicketToDesk(draftState, deskName, name, type) {
+      const targetDesk = draftState.desks[deskName];
+      if (!targetDesk) return null;
+
+      // Mỗi bàn có bộ đếm số thứ tự riêng (1, 2, 3...)
+      targetDesk.lastNumber = (Number(targetDesk.lastNumber) || 0) + 1;
+      const ticket = {
+        number: targetDesk.lastNumber,
+        name,
+        type,
+        desk: deskName,
+        createdAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      };
+      targetDesk.queue.push(ticket);
+      return ticket;
+    }
+
     document.getElementById("issue-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const activeDesks = getActiveDesks();
@@ -843,21 +873,14 @@
       const assignedDesk = pickDeskForPatientFrom(next, type, preferredDesk);
       if (!assignedDesk) return;
 
-      next.lastTicketNumber += 1;
-      const ticket = {
-        number: next.lastTicketNumber,
-        name,
-        type,
-        desk: assignedDesk,
-        createdAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      };
+      const ticket = issueTicketToDesk(next, assignedDesk, name, type);
+      if (!ticket) return;
 
-      next.desks[assignedDesk].queue.push(ticket);
       commitState(next);
 
       document.getElementById("last-ticket").style.display = "block";
       document.getElementById("ticket-num").textContent = `#${ticket.number}`;
-      document.getElementById("ticket-desk").textContent = `→ Phân về: ${ticket.desk}`;
+      document.getElementById("ticket-desk").textContent = `→ Phân về: ${ticket.desk} (Số riêng của bàn)`;
       document.getElementById("ticket-info").textContent =
         `${ticket.name} • ${ticket.type === "NEW" ? "Bệnh nhân mới" : "Khám lại"} • Lúc ${ticket.createdAt}`;
 
@@ -907,11 +930,11 @@
           moving.forEach((item) => {
             const target = pickDeskForPatientFrom(next, "NEW", null);
             if (target) {
-              item.desk = target;
-              next.desks[target].queue.push(item);
+              // Cấp số thứ tự mới theo hàng chờ của bàn được chuyển đến
+              issueTicketToDesk(next, target, item.name, item.type);
             }
           });
-          alert(`Đã tắt ${deskName} và tự động chuyển ${moving.length} bệnh nhân đang chờ sang các bàn đang bật.`);
+          alert(`Đã tắt ${deskName} và tự động chuyển ${moving.length} bệnh nhân đang chờ sang các bàn đang bật (cập nhật theo số thứ tự riêng của bàn nhận).`);
         } else {
           alert(`Đã tắt ${deskName}. Hiện không còn bàn nào khác đang bật để chuyển hàng chờ.`);
         }
@@ -967,7 +990,8 @@
           </div>
           <div class="current-num">${d.currentCalling ? "#" + d.currentCalling.number : "--"}</div>
           <div class="meta">
-            Đang chờ: <strong>${d.queue.length}</strong> • Đã gọi: <strong>${d.served.length + (d.currentCalling ? 1 : 0)}</strong>
+            Số cấp bàn: <strong>${d.lastNumber}</strong> • Chờ: <strong>${d.queue.length}</strong><br/>
+            Đã gọi: <strong>${d.served.length + (d.currentCalling ? 1 : 0)}</strong>
           </div>
           <div style="margin-top:10px;">
             <button class="btn-sm btn-outline" onclick="toggleDesk('${name}')" title="${unlocked ? "Bật/tắt bàn" : "Chỉ tiếp đón được phép bật/tắt bàn"}">
@@ -1009,7 +1033,7 @@
                 </span>
                 <div class="meta">Cấp lúc ${p.createdAt}</div>
               </div>
-              <span class="meta">#${idx + 1}</span>
+              <span class="meta">Chờ #${idx + 1}</span>
             </li>
           `).join("")}</ul>`
         : `<div class="empty">Không có bệnh nhân nào đang chờ tại ${selectedStationDesk}.</div>`;
@@ -1017,7 +1041,7 @@
       panel.innerHTML = `
         <div class="card">
           <div class="desk-header">
-            <h2>${selectedStationDesk}</h2>
+            <h2>${selectedStationDesk} <span class="meta" style="font-weight:500;">(Đã cấp: ${d.lastNumber} số)</span></h2>
             <span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span>
           </div>
 
@@ -1068,8 +1092,9 @@
         const returnCount = allItems.filter((x) => x.type === "RETURN").length;
         const calledCount = d.served.length + (d.currentCalling ? 1 : 0);
         const waitingCount = d.queue.length;
+        const issuedCount = Math.max(Number(d.lastNumber) || 0, allItems.length);
 
-        totalIssuedAll += allItems.length;
+        totalIssuedAll += issuedCount;
         totalNewAll += newCount;
         totalReturnAll += returnCount;
         totalCalledAll += calledCount;
@@ -1079,7 +1104,7 @@
         tr.innerHTML = `
           <td><strong>${name}</strong></td>
           <td><span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span></td>
-          <td><strong>${allItems.length}</strong></td>
+          <td><strong>${issuedCount}</strong> <span class="meta">(Số cuối: #${d.lastNumber})</span></td>
           <td>${newCount}</td>
           <td>${returnCount}</td>
           <td>${calledCount}</td>
@@ -1102,7 +1127,7 @@
       tbody.appendChild(totalRow);
 
       document.getElementById("summary-subtitle").textContent =
-        `Ngày ${formatDateVN(new Date())} • Tổng số đã cấp: ${totalIssuedAll} • Đang chờ: ${totalWaitingAll}`;
+        `Ngày ${formatDateVN(new Date())} • Tổng số đã cấp toàn khoa: ${totalIssuedAll} • Đang chờ: ${totalWaitingAll}`;
     }
 
     document.getElementById("btn-export-excel").addEventListener("click", () => {
@@ -1115,17 +1140,18 @@
       DESKS.forEach((name) => {
         const d = state.desks[name];
         const allItems = [
-          ...d.queue.map((x) => ({ ...x, status: "Đang chờ" })),
+          ...d.served.map((x) => ({ ...x, status: "Đã khám" })),
           ...(d.currentCalling ? [{ ...d.currentCalling, status: "Đang khám" }] : []),
-          ...d.served.map((x) => ({ ...x, status: "Đã khám" }))
-        ];
+          ...d.queue.map((x) => ({ ...x, status: "Đang chờ" }))
+        ].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+
         allItems.forEach((item) => {
           rows.push({
             "Ngày": formatDateVN(new Date()),
-            "Số thứ tự": item.number,
+            "Bàn khám": name,
+            "Số thứ tự bàn": item.number,
             "Tên bệnh nhân": item.name,
             "Loại bệnh nhân": item.type === "NEW" ? "Bệnh nhân mới" : "Khám lại",
-            "Bàn khám": name,
             "Trạng thái": item.status,
             "Giờ cấp số": item.createdAt || "",
             "Giờ gọi": item.calledAt || "",
@@ -1148,7 +1174,7 @@
     });
 
     document.getElementById("btn-reset-day").addEventListener("click", () => {
-      const ok = confirm("Bạn có chắc muốn RESET toàn bộ số thứ tự và hàng chờ của ngày hôm nay không?");
+      const ok = confirm("Bạn có chắc muốn RESET toàn bộ số thứ tự riêng của từng bàn và hàng chờ ngày hôm nay không?");
       if (!ok) return;
       const fresh = createInitialDayState(getTodayKey());
       commitState(fresh);
