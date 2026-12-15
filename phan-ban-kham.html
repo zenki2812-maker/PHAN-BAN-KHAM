@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phân Bàn Khám (Bàn 1 - 10 & 4A)</title>
+  <!-- SheetJS xuất Excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Firebase Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .brand { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .sync-badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.18);
+      font-weight: 600;
+    }
+    .sync-badge.ok { background: #16a34a; color: #fff; }
+    .sync-badge.warn { background: #f59e0b; color: #1e293b; }
+
+    nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn {
+      border: none;
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .tab-btn.active { background: #fff; color: var(--primary-dark); }
+
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px 40px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    h2 { margin: 0 0 14px; font-size: 17px; }
+    h3 { margin: 0 0 10px; font-size: 15px; }
+
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: var(--accent); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: var(--text); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+    .desks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .desk-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .desk-card.inactive { opacity: 0.55; background: #f8fafc; }
+    .desk-top { display: flex; justify-content: space-between; align-items: center; }
+    .desk-name { font-weight: 800; font-size: 16px; color: var(--primary-dark); }
+    .status-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .pill-on { background: #dcfce7; color: #166534; }
+    .pill-off { background: #fee2e2; color: #991b1b; }
+
+    .big-num { font-size: 30px; font-weight: 800; color: var(--accent); line-height: 1.1; }
+    .queue-info { font-size: 12px; color: var(--muted); }
+    .desk-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* Màn hình Bàn khám */
+    .exam-box {
+      max-width: 640px;
+      margin: 0 auto;
+      text-align: center;
+      padding: 28px 20px;
+    }
+    .exam-current-num {
+      font-size: 84px;
+      font-weight: 900;
+      color: var(--primary);
+      line-height: 1;
+      margin: 16px 0;
+    }
+    .exam-patient {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .exam-waiting {
+      background: #f1f5f9;
+      border-radius: 10px;
+      padding: 12px;
+      margin: 18px 0;
+      font-size: 14px;
+    }
+    .exam-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+    /* Tổng kết */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .stat-val { font-size: 26px; font-weight: 800; color: var(--primary-dark); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; }
+    th { background: #f8fafc; font-weight: 700; }
+    .notice {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>PHÂN BÀN KHÁM (1 – 10 &amp; 4A)</span>
+      <span id="syncBadge" class="sync-badge warn">Đang kết nối Firebase...</span>
+    </div>
+    <nav>
+      <button class="tab-btn active" data-tab="reception">1. Tiếp đón</button>
+      <button class="tab-btn" data-tab="exam">2. Bàn khám</button>
+      <button class="tab-btn" data-tab="summary">3. Tổng kết</button>
+    </nav>
+  </header>
+
+  <div class="container">
+    <div id="firebaseNotice" class="notice"></div>
+
+    <!-- MÀN HÌNH 1: TIẾP ĐÓN -->
+    <section id="view-reception" class="view active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Cấp số bệnh nhân</h2>
+          <form id="issueForm">
+            <label for="patientName">Tên bệnh nhân (không bắt buộc)</label>
+            <input id="patientName" type="text" placeholder="VD: Nguyễn Văn A" />
+
+            <label for="patientType">Loại bệnh nhân</label>
+            <select id="patientType">
+              <option value="new">Bệnh nhân mới (Tự động chia đều các bàn bật)</option>
+              <option value="old">Bệnh nhân cũ / Tái khám (Chọn bàn)</option>
+            </select>
+
+            <div id="targetDeskWrap" style="display:none;">
+              <label for="targetDesk">Chọn bàn chỉ định</label>
+              <select id="targetDesk"></select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">+ Cấp số ngay</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Trạng thái 11 bàn khám hôm nay</h2>
+          <div id="receptionDesksGrid" class="desks-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH 2: BÀN KHÁM -->
+    <section id="view-exam" class="view">
+      <div class="card exam-box">
+        <label for="examDeskSelect">Chọn bàn đang trực</label>
+        <select id="examDeskSelect"></select>
+
+        <div class="queue-info">Số đang khám tại bàn</div>
+        <div id="examCurrentNum" class="exam-current-num">--</div>
+        <div id="examPatientName" class="exam-patient">Chưa có bệnh nhân</div>
+
+        <div id="examWaitingList" class="exam-waiting">Danh sách chờ: Trống</div>
+
+        <div class="exam-btns">
+          <button id="btnCallNext" class="btn btn-blue">Gọi số tiếp theo</button>
+          <button id="btnFinishCurrent" class="btn btn-outline">Hoàn tất / Xong số</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH 3: TỔNG KẾT -->
+    <section id="view-summary" class="view">
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+          <h2 style="margin:0;">Tổng kết ngày</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnExportExcel" class="btn btn-primary" style="width:auto;">Xuất Excel (.xlsx)</button>
+            <button id="btnResetDay" class="btn btn-danger btn-sm">Reset dữ liệu hôm nay</button>
+          </div>
+        </div>
+
+        <div id="summaryStats" class="stats-row"></div>
+
+        <h3>Chi tiết lượt cấp số</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>STT</th>
+                <th>Số phiếu</th>
+                <th>Bàn</th>
+                <th>Tên bệnh nhân</th>
+                <th>Loại</th>
+                <th>Giờ cấp</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Cấu hình Firebase của bạn đã được gắn sẵn
+    const firebaseConfig = {
+      apiKey: "AIzaSyDeY6EfU8tNyHokODYno29BNpWmMt7cqsM",
+      authDomain: "phan-ban-kham.firebaseapp.com",
+      databaseURL: "https://phan-ban-kham-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "phan-ban-kham",
+      storageBucket: "phan-ban-kham.firebasestorage.app",
+      messagingSenderId: "302589305731",
+      appId: "1:302589305731:web:d8719def9116ba18ca4cb6",
+      measurementId: "G-1CFVZZZ3RX"
+    };
+
+    // Danh sách 11 bàn: Bàn 1 đến 10 và Bàn 4A
+    const DESKS = [
+      { id: "B1",  name: "Bàn 1" },
+      { id: "B2",  name: "Bàn 2" },
+      { id: "B3",  name: "Bàn 3" },
+      { id: "B4",  name: "Bàn 4" },
+      { id: "B4A", name: "Bàn 4A" },
+      { id: "B5",  name: "Bàn 5" },
+      { id: "B6",  name: "Bàn 6" },
+      { id: "B7",  name: "Bàn 7" },
+      { id: "B8",  name: "Bàn 8" },
+      { id: "B9",  name: "Bàn 9" },
+      { id: "B10", name: "Bàn 10" }
+    ];
+
+    function getTodayKey() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function createDefaultDayState() {
+      const desks = {};
+      DESKS.forEach((d, idx) => {
+        desks[d.id] = {
+          active: true,
+          counter: 0,
+          currentTicket: null,
+          orderIndex: idx
+        };
+      });
+      return { desks, tickets: [] };
+    }
+
+    let dayState = createDefaultDayState();
+    let dbRef = null;
+
+    function initStorage() {
+      const today = getTodayKey();
+      const localKey = `phan_ban_kham_${today}`;
+      const savedLocal = localStorage.getItem(localKey);
+      if (savedLocal) {
+        try { dayState = normalizeState(JSON.parse(savedLocal)); } catch (e) {}
+      }
+
+      try {
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        dbRef = db.ref(`phanBanKham/${today}`);
+
+        const connectedRef = db.ref(".info/connected");
+        connectedRef.on("value", (snap) => {
+          const badge = document.getElementById("syncBadge");
+          if (snap.val() === true) {
+            badge.textContent = "Đã đồng bộ Firebase";
+            badge.className = "sync-badge ok";
+          } else {
+            badge.textContent = "Mất kết nối mạng (Đang chờ...)";
+            badge.className = "sync-badge warn";
+          }
+        });
+
+        dbRef.on(
+          "value",
+          (snap) => {
+            document.getElementById("firebaseNotice").style.display = "none";
+            const val = snap.val();
+            if (val) {
+              dayState = normalizeState(val);
+              localStorage.setItem(localKey, JSON.stringify(dayState));
+              renderAll();
+            } else {
+              dbRef.set(dayState);
+            }
+          },
+          (err) => {
+            const notice = document.getElementById("firebaseNotice");
+            notice.style.display = "block";
+            notice.innerHTML = `<b>Lỗi quyền truy cập Firebase Realtime Database:</b> ${err.message}. Hãy kiểm tra mục <b>Rules</b> trong Realtime Database (đặt <code>".read": true, ".write": true</code> để dùng).`;
+          }
+        );
+      } catch (err) {
+        const notice = document.getElementById("firebaseNotice");
+        notice.style.display = "block";
+        notice.textContent = "Lỗi khởi tạo Firebase: " + err.message;
+      }
+
+      renderAll();
+    }
+
+    function normalizeState(raw) {
+      const base = createDefaultDayState();
+      if (raw && raw.desks) {
+        DESKS.forEach((d) => {
+          if (raw.desks[d.id]) {
+            base.desks[d.id] = { ...base.desks[d.id], ...raw.desks[d.id] };
+          }
+        });
+      }
+      if (raw && Array.isArray(raw.tickets)) {
+        base.tickets = raw.tickets;
+      }
+      return base;
+    }
+
+    function saveState() {
+      const today = getTodayKey();
+      localStorage.setItem(`phan_ban_kham_${today}`, JSON.stringify(dayState));
+      if (dbRef) {
+        dbRef.set(dayState);
+      }
+      renderAll();
+    }
+
+    // Chuyển tab
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`view-${btn.dataset.tab}`).classList.add("active");
+        renderAll();
+      });
+    });
+
+    const patientTypeEl = document.getElementById("patientType");
+    const targetDeskWrap = document.getElementById("targetDeskWrap");
+    const targetDeskSelect = document.getElementById("targetDesk");
+    const examDeskSelect = document.getElementById("examDeskSelect");
+
+    function populateDeskSelects() {
+      const prevTarget = targetDeskSelect.value;
+      const prevExam = examDeskSelect.value;
+
+      targetDeskSelect.innerHTML = DESKS.map((d) => `<option value="${d.id}">${d.name}</option>`).join("");
+      examDeskSelect.innerHTML = DESKS.map((d) => `<option value="${d.id}">${d.name}</option>`).join("");
+
+      if (prevTarget) targetDeskSelect.value = prevTarget;
+      if (prevExam) examDeskSelect.value = prevExam;
+    }
+
+    patientTypeEl.addEventListener("change", () => {
+      targetDeskWrap.style.display = patientTypeEl.value === "old" ? "block" : "none";
+    });
+
+    examDeskSelect.addEventListener("change", renderExamView);
+
+    function pickBalancedDesk() {
+      const activeDesks = DESKS.filter((d) => dayState.desks[d.id]?.active);
+      if (!activeDesks.length) return null;
+
+      let best = activeDesks[0];
+      let bestLoad = Infinity;
+
+      activeDesks.forEach((d) => {
+        const waitingCount = dayState.tickets.filter((t) => t.deskId === d.id && t.status === "waiting").length;
+        const totalIssued = dayState.desks[d.id].counter || 0;
+        const score = waitingCount * 100 + totalIssued;
+        if (score < bestLoad) {
+          bestLoad = score;
+          best = d;
+        }
+      });
+      return best.id;
+    }
+
+    document.getElementById("issueForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById("patientName");
+      const name = nameInput.value.trim() || "Bệnh nhân";
+      const type = patientTypeEl.value;
+
+      let deskId = type === "new" ? pickBalancedDesk() : targetDeskSelect.value;
+      if (!deskId) {
+        alert("Hiện không có bàn nào đang bật hoạt động!");
+        return;
+      }
+
+      const deskState = dayState.desks[deskId];
+      deskState.counter = (deskState.counter || 0) + 1;
+      const ticketNumber = `${deskId}-${String(deskState.counter).padStart(2, "0")}`;
+
+      const ticket = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        number: ticketNumber,
+        deskId,
+        patientName: name,
+        type,
+        createdAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        status: "waiting"
+      };
+
+      dayState.tickets.push(ticket);
+      nameInput.value = "";
+      saveState();
+    });
+
+    window.toggleDesk = function (deskId) {
+      dayState.desks[deskId].active = !dayState.desks[deskId].active;
+      saveState();
+    };
+
+    document.getElementById("btnCallNext").addEventListener("click", () => {
+      const deskId = examDeskSelect.value;
+      const deskState = dayState.desks[deskId];
+
+      if (deskState.currentTicket) {
+        const cur = dayState.tickets.find((t) => t.id === deskState.currentTicket);
+        if (cur && cur.status === "serving") cur.status = "done";
+      }
+
+      const nextTicket = dayState.tickets.find((t) => t.deskId === deskId && t.status === "waiting");
+      if (nextTicket) {
+        nextTicket.status = "serving";
+        deskState.currentTicket = nextTicket.id;
+      } else {
+        deskState.currentTicket = null;
+      }
+      saveState();
+    });
+
+    document.getElementById("btnFinishCurrent").addEventListener("click", () => {
+      const deskId = examDeskSelect.value;
+      const deskState = dayState.desks[deskId];
+      if (deskState.currentTicket) {
+        const cur = dayState.tickets.find((t) => t.id === deskState.currentTicket);
+        if (cur) cur.status = "done";
+        deskState.currentTicket = null;
+        saveState();
+      }
+    });
+
+    function renderReception() {
+      const grid = document.getElementById("receptionDesksGrid");
+      grid.innerHTML = DESKS.map((d) => {
+        const st = dayState.desks[d.id];
+        const waiting = dayState.tickets.filter((t) => t.deskId === d.id && t.status === "waiting");
+        const serving = dayState.tickets.find((t) => t.id === st.currentTicket && t.status === "serving");
+        const lastNum = st.counter ? `${d.id}-${String(st.counter).padStart(2, "0")}` : "--";
+
+        return `
+          <div class="desk-card ${st.active ? "" : "inactive"}">
+            <div>
+              <div class="desk-top">
+                <span class="desk-name">${d.name}</span>
+                <span class="status-pill ${st.active ? "pill-on" : "pill-off"}">${st.active ? "Đang bật" : "Tạm nghỉ"}</span>
+              </div>
+              <div class="big-num" style="margin-top:8px;">${serving ? serving.number : lastNum}</div>
+              <div class="queue-info">
+                ${serving ? `Đang khám: <b>${serving.patientName}</b>` : `Số cấp mới nhất: <b>${lastNum}</b>`}
+              </div>
+              <div class="queue-info">Đang chờ: <b>${waiting.length}</b> (${waiting.slice(0, 4).map(x => x.number).join(", ") || "Không"})</div>
+            </div>
+            <div class="desk-actions">
+              <button class="btn btn-outline btn-sm" onclick="toggleDesk('${d.id}')">${st.active ? "Tắt bàn" : "Bật bàn"}</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderExamView() {
+      const deskId = examDeskSelect.value || DESKS[0].id;
+      const deskState = dayState.desks[deskId];
+      const serving = dayState.tickets.find((t) => t.id === deskState.currentTicket && t.status === "serving");
+      const waiting = dayState.tickets.filter((t) => t.deskId === deskId && t.status === "waiting");
+
+      document.getElementById("examCurrentNum").textContent = serving ? serving.number : "--";
+      document.getElementById("examPatientName").textContent = serving
+        ? `${serving.patientName} (${serving.type === "old" ? "Tái khám" : "Mới"})`
+        : "Chưa có bệnh nhân đang khám";
+
+      document.getElementById("examWaitingList").innerHTML = waiting.length
+        ? `Danh sách chờ (${waiting.length}): <b>${waiting.map((t) => `${t.number} - ${t.patientName}`).join(" | ")}</b>`
+        : "Danh sách chờ: Trống";
+    }
+
+    function renderSummary() {
+      const total = dayState.tickets.length;
+      const waiting = dayState.tickets.filter((t) => t.status === "waiting").length;
+      const serving = dayState.tickets.filter((t) => t.status === "serving").length;
+      const done = dayState.tickets.filter((t) => t.status === "done").length;
+
+      document.getElementById("summaryStats").innerHTML = `
+        <div class="stat-box"><div class="queue-info">Tổng số đã cấp</div><div class="stat-val">${total}</div></div>
+        <div class="stat-box"><div class="queue-info">Đang chờ</div><div class="stat-val">${waiting}</div></div>
+        <div class="stat-box"><div class="queue-info">Đang khám</div><div class="stat-val">${serving}</div></div>
+        <div class="stat-box"><div class="queue-info">Đã xong</div><div class="stat-val">${done}</div></div>
+      `;
+
+      const statusLabel = { waiting: "Đang chờ", serving: "Đang khám", done: "Đã xong" };
+      document.getElementById("summaryTableBody").innerHTML = dayState.tickets.map((t, i) => {
+        const deskName = DESKS.find((d) => d.id === t.deskId)?.name || t.deskId;
+        return `
+          <tr>
+            <td>${i + 1}</td>
+            <td><b>${t.number}</b></td>
+            <td>${deskName}</td>
+            <td>${t.patientName}</td>
+            <td>${t.type === "old" ? "Tái khám" : "Mới"}</td>
+            <td>${t.createdAt}</td>
+            <td>${statusLabel[t.status] || t.status}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderAll() {
+      populateDeskSelects();
+      renderReception();
+      renderExamView();
+      renderSummary();
+    }
+
+    document.getElementById("btnExportExcel").addEventListener("click", () => {
+      const statusLabel = { waiting: "Đang chờ", serving: "Đang khám", done: "Đã xong" };
+      const rows = dayState.tickets.map((t, i) => ({
+        "STT": i + 1,
+        "Số phiếu": t.number,
+        "Bàn khám": DESKS.find((d) => d.id === t.deskId)?.name || t.deskId,
+        "Tên bệnh nhân": t.patientName,
+        "Loại": t.type === "old" ? "Tái khám" : "Mới",
+        "Giờ cấp": t.createdAt,
+        "Trạng thái": statusLabel[t.status] || t.status
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ "Thông báo": "Chưa có dữ liệu hôm nay" }]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "TongKet");
+      XLSX.writeFile(wb, `PhanBanKham_${getTodayKey()}.xlsx`);
+    });
+
+    document.getElementById("btnResetDay").addEventListener("click", () => {
+      if (confirm("Bạn có chắc muốn xóa toàn bộ số và dữ liệu của ngày hôm nay?")) {
+        dayState = createDefaultDayState();
+        saveState();
+      }
+    });
+
+    initStorage();
+  </script>
+</body>
+</html>
