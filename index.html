@@ -183,7 +183,7 @@
       color: var(--muted);
     }
 
-    input[type="text"], select {
+    input[type="text"], input[type="date"], input[type="month"], select {
       width: 100%;
       padding: 10px 12px;
       border: 1px solid var(--border);
@@ -192,6 +192,23 @@
       margin-bottom: 14px;
       background: #fff;
       color: var(--text);
+    }
+
+    .filter-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .filter-inline input[type="date"],
+    .filter-inline input[type="month"],
+    .filter-inline select {
+      width: auto;
+      margin-bottom: 0;
+      padding: 8px 10px;
+      font-size: 13px;
     }
 
     button {
@@ -523,21 +540,42 @@
       <div class="card">
         <div class="toolbar">
           <div>
-            <h2 style="margin-bottom:4px;">Tổng kết lượt khám trong ngày</h2>
+            <h2 style="margin-bottom:4px;">Tổng kết lượt khám &amp; lưu trữ theo tháng</h2>
             <div id="summary-subtitle" class="meta"></div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button id="btn-export-excel" class="btn-success">Xuất Excel (.xlsx)</button>
-            <button id="btn-reset-day" class="btn-danger">Reset ngày mới</button>
+            <button id="btn-reset-day" class="btn-danger">Reset ngày hôm nay</button>
           </div>
         </div>
+
+        <div class="filter-inline">
+          <label for="summary-mode" style="margin-bottom:0;">Chế độ xem:</label>
+          <select id="summary-mode">
+            <option value="day">Theo từng ngày</option>
+            <option value="month">Tổng kết cả tháng (lưu cuối tháng)</option>
+          </select>
+
+          <span id="day-filter-wrap">
+            <label for="summary-date-picker" style="display:inline;margin-right:4px;">Ngày:</label>
+            <input type="date" id="summary-date-picker" />
+          </span>
+
+          <span id="month-filter-wrap" style="display:none;">
+            <label for="summary-month-picker" style="display:inline;margin-right:4px;">Tháng:</label>
+            <input type="month" id="summary-month-picker" />
+            <button id="btn-load-month" type="button" class="btn-sm btn-outline">Tải dữ liệu tháng</button>
+          </span>
+        </div>
+
+        <div id="month-history-note" class="meta" style="margin-bottom:12px;display:none;"></div>
 
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
                 <th>Bàn khám</th>
-                <th>Trạng thái</th>
+                <th>Trạng thái / Số ngày mở</th>
                 <th>Tổng số đã cấp</th>
                 <th>Bệnh nhân mới</th>
                 <th>Khám lại</th>
@@ -570,7 +608,6 @@
       appId: "1:849201756310:web:9c8b7a6f5e4d3c2b1a0987"
     };
 
-    // Luôn yêu cầu nhập mật khẩu mỗi lần thực hiện thao tác nhạy cảm
     function requireActionPassword(actionLabel = "thao tác này") {
       const entered = prompt(`Nhập mật khẩu để ${actionLabel}:`);
       if (entered === null) return false;
@@ -579,6 +616,14 @@
       }
       alert("Mật khẩu không chính xác!");
       return false;
+    }
+
+    function formatDateVNFromKey(dateKey) {
+      if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+        return formatDateVN(new Date());
+      }
+      const [yyyy, mm, dd] = dateKey.split("-");
+      return `${dd}/${mm}/${yyyy}`;
     }
 
     function formatDateVN(dateObj = new Date()) {
@@ -596,8 +641,32 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
+    function getCurrentMonthKey() {
+      return getTodayKey().slice(0, 7);
+    }
+
+    let activeDateKey = getTodayKey();
+    let state = createInitialDayState(activeDateKey);
+    let selectedStationDesk = DESKS[0];
+    let dbRoot = null;
+    let dbRef = null;
+    let useFirebase = false;
+    let monthCache = {}; // { "YYYY-MM": { "YYYY-MM-DD": normalizedState } }
+
+    const syncBadgeEl = document.getElementById("sync-status");
+    const noticeBoxEl = document.getElementById("firebase-notice");
+    const summaryModeEl = document.getElementById("summary-mode");
+    const summaryDatePickerEl = document.getElementById("summary-date-picker");
+    const summaryMonthPickerEl = document.getElementById("summary-month-picker");
+    const dayFilterWrapEl = document.getElementById("day-filter-wrap");
+    const monthFilterWrapEl = document.getElementById("month-filter-wrap");
+    const monthHistoryNoteEl = document.getElementById("month-history-note");
+
+    summaryDatePickerEl.value = activeDateKey;
+    summaryMonthPickerEl.value = getCurrentMonthKey();
+
     function updateDateDisplay() {
-      const formatted = formatDateVN(new Date());
+      const formatted = formatDateVNFromKey(activeDateKey);
       const badge = document.getElementById("current-date-badge");
       if (badge) badge.textContent = formatted;
       document.title = `Phân Bàn Khám Khoa Răng (${formatted})`;
@@ -621,7 +690,7 @@
       };
     }
 
-    function normalizeState(raw, dateStr = getTodayKey()) {
+    function normalizeState(raw, dateStr = activeDateKey) {
       const base = createInitialDayState(dateStr);
       if (!raw || typeof raw !== "object") return base;
 
@@ -654,35 +723,65 @@
       return base;
     }
 
-    let state = createInitialDayState();
-    let selectedStationDesk = DESKS[0];
-    let dbRef = null;
-    let useFirebase = false;
-
-    const syncBadgeEl = document.getElementById("sync-status");
-    const noticeBoxEl = document.getElementById("firebase-notice");
-
     function setSyncBadge(status, text) {
       syncBadgeEl.className = `sync-badge ${status}`;
       syncBadgeEl.textContent = text;
     }
 
-    function localStorageKey() {
-      return `phan_ban_kham_${getTodayKey()}`;
+    function localStorageKey(dateKey = activeDateKey) {
+      return `phan_ban_kham_${dateKey}`;
     }
 
-    function saveLocal() {
+    function saveLocal(dateKey = activeDateKey, targetState = state) {
       try {
-        localStorage.setItem(localStorageKey(), JSON.stringify(state));
+        localStorage.setItem(localStorageKey(dateKey), JSON.stringify(targetState));
       } catch (e) {}
     }
 
-    function loadLocal() {
+    function loadLocal(dateKey = activeDateKey) {
       try {
-        const raw = localStorage.getItem(localStorageKey());
-        if (raw) return normalizeState(JSON.parse(raw), getTodayKey());
+        const raw = localStorage.getItem(localStorageKey(dateKey));
+        if (raw) return normalizeState(JSON.parse(raw), dateKey);
       } catch (e) {}
-      return createInitialDayState(getTodayKey());
+      return createInitialDayState(dateKey);
+    }
+
+    function detachCurrentDayListener() {
+      if (dbRef) {
+        dbRef.off();
+        dbRef = null;
+      }
+    }
+
+    function attachDayListener(dateKey) {
+      detachCurrentDayListener();
+      if (!useFirebase || !dbRoot) {
+        state = loadLocal(dateKey);
+        renderAll();
+        return;
+      }
+
+      dbRef = dbRoot.child(dateKey);
+      dbRef.on("value", (snap) => {
+        const val = snap.val();
+        if (!val) {
+          const fresh = createInitialDayState(dateKey);
+          state = fresh;
+          dbRef.set(fresh);
+        } else {
+          state = normalizeState(val, dateKey);
+        }
+        saveLocal(dateKey, state);
+        if (monthCache[dateKey.slice(0, 7)]) {
+          monthCache[dateKey.slice(0, 7)][dateKey] = state;
+        }
+        renderAll();
+      }, (err) => {
+        console.error(err);
+        setSyncBadge("err", "Lỗi quyền Firebase");
+        state = loadLocal(dateKey);
+        renderAll();
+      });
     }
 
     function initFirebase() {
@@ -694,11 +793,11 @@
 
       if (!isConfigured || typeof firebase === "undefined") {
         useFirebase = false;
-        state = loadLocal();
+        state = loadLocal(activeDateKey);
         setSyncBadge("warn", "Chạy nội bộ (chưa cấu hình Firebase)");
         noticeBoxEl.style.display = "block";
         noticeBoxEl.innerHTML =
-          "<strong>Lưu ý:</strong> Bạn đang chạy ở chế độ lưu trên trình duyệt máy này. Hãy dán cấu hình <code>firebaseConfig</code> vào file HTML để đồng bộ trực tiếp giữa quầy tiếp đón và 11 bàn khám.";
+          "<strong>Lưu ý:</strong> Bạn đang chạy ở chế độ lưu trên trình duyệt máy này. Hãy cấu hình Firebase để lưu lịch sử nhiều ngày đồng bộ trên các máy.";
         renderAll();
         return;
       }
@@ -708,7 +807,7 @@
           firebase.initializeApp(firebaseConfig);
         }
         const db = firebase.database();
-        dbRef = db.ref(`phanBanKham/${getTodayKey()}`);
+        dbRoot = db.ref("phanBanKham");
         useFirebase = true;
 
         db.ref(".info/connected").on("value", (snap) => {
@@ -719,36 +818,40 @@
           }
         });
 
-        dbRef.on("value", (snap) => {
-          const val = snap.val();
-          if (!val) {
-            const fresh = createInitialDayState(getTodayKey());
-            state = fresh;
-            dbRef.set(fresh);
-          } else {
-            state = normalizeState(val, getTodayKey());
-          }
-          saveLocal();
-          renderAll();
-        }, (err) => {
-          console.error(err);
-          setSyncBadge("err", "Lỗi quyền Firebase");
-          state = loadLocal();
-          renderAll();
-        });
+        attachDayListener(activeDateKey);
       } catch (err) {
         console.error(err);
         useFirebase = false;
-        state = loadLocal();
+        state = loadLocal(activeDateKey);
         setSyncBadge("err", "Lỗi khởi tạo Firebase");
         renderAll();
       }
     }
 
-    function commitState(nextState) {
+    function switchToRealTimeDayIfChanged() {
+      const realToday = getTodayKey();
+      if (realToday === activeDateKey) return false;
+
+      activeDateKey = realToday;
+      state = createInitialDayState(activeDateKey);
+      document.getElementById("last-ticket").style.display = "none";
+
+      if (summaryModeEl.value === "day") {
+        summaryDatePickerEl.value = activeDateKey;
+      }
+      summaryMonthPickerEl.value = getCurrentMonthKey();
+
       updateDateDisplay();
-      state = normalizeState(nextState, getTodayKey());
-      saveLocal();
+      saveLocal(activeDateKey, state);
+      attachDayListener(activeDateKey);
+      return true;
+    }
+
+    function commitState(nextState) {
+      switchToRealTimeDayIfChanged();
+      updateDateDisplay();
+      state = normalizeState(nextState, activeDateKey);
+      saveLocal(activeDateKey, state);
       renderAll();
       if (useFirebase && dbRef) {
         dbRef.set(state).catch((err) => {
@@ -760,6 +863,7 @@
 
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        switchToRealTimeDayIfChanged();
         document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
         document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
         btn.classList.add("active");
@@ -806,6 +910,8 @@
 
     document.getElementById("issue-form").addEventListener("submit", (e) => {
       e.preventDefault();
+      switchToRealTimeDayIfChanged();
+
       const activeDesks = getActiveDesks();
       if (activeDesks.length === 0) {
         alert("Hiện không có bàn khám nào đang bật! Vui lòng liên hệ bật bàn.");
@@ -817,7 +923,7 @@
       const type = patientTypeEl.value;
       const preferredDesk = preferredDeskEl.value;
 
-      const next = normalizeState(state, getTodayKey());
+      const next = normalizeState(state, activeDateKey);
       const assignedDesk = pickDeskForPatientFrom(next, type, preferredDesk);
       if (!assignedDesk) return;
 
@@ -865,7 +971,7 @@
 
     function movePatientToDesk(fromDeskName, queueIndex, targetDeskName) {
       if (!targetDeskName || fromDeskName === targetDeskName) return;
-      const next = normalizeState(state, getTodayKey());
+      const next = normalizeState(state, activeDateKey);
       const sourceDesk = next.desks[fromDeskName];
       const destDesk = next.desks[targetDeskName];
       if (!sourceDesk || !destDesk || !destDesk.active) {
@@ -918,7 +1024,7 @@
       const actionText = currentDesk && currentDesk.active ? `tắt ${deskName}` : `bật ${deskName}`;
       if (!requireActionPassword(actionText)) return;
 
-      const next = normalizeState(state, getTodayKey());
+      const next = normalizeState(state, activeDateKey);
       const desk = next.desks[deskName];
       desk.active = !desk.active;
 
@@ -943,7 +1049,7 @@
     }
 
     function callNextPatient(deskName) {
-      const next = normalizeState(state, getTodayKey());
+      const next = normalizeState(state, activeDateKey);
       const desk = next.desks[deskName];
       if (!desk.queue.length) return;
 
@@ -961,7 +1067,7 @@
     }
 
     function finishCurrentPatient(deskName) {
-      const next = normalizeState(state, getTodayKey());
+      const next = normalizeState(state, activeDateKey);
       const desk = next.desks[deskName];
       if (!desk.currentCalling) return;
 
@@ -1072,18 +1178,17 @@
       `;
     }
 
-    function renderSummary() {
-      const tbody = document.getElementById("summary-tbody");
-      tbody.innerHTML = "";
-
-      let totalIssuedAll = 0;
-      let totalNewAll = 0;
-      let totalReturnAll = 0;
-      let totalCalledAll = 0;
-      let totalWaitingAll = 0;
+    function getDayStats(dayState) {
+      const normalized = normalizeState(dayState, dayState?.date || activeDateKey);
+      const perDesk = {};
+      let issuedAll = 0;
+      let newAll = 0;
+      let returnAll = 0;
+      let calledAll = 0;
+      let waitingAll = 0;
 
       DESKS.forEach((name) => {
-        const d = state.desks[name];
+        const d = normalized.desks[name];
         const allItems = [
           ...d.queue,
           ...(d.currentCalling ? [d.currentCalling] : []),
@@ -1095,21 +1200,104 @@
         const waitingCount = d.queue.length;
         const issuedCount = Math.max(Number(d.lastNumber) || 0, allItems.length);
 
-        totalIssuedAll += issuedCount;
-        totalNewAll += newCount;
-        totalReturnAll += returnCount;
-        totalCalledAll += calledCount;
-        totalWaitingAll += waitingCount;
+        perDesk[name] = {
+          active: d.active,
+          lastNumber: Number(d.lastNumber) || 0,
+          issuedCount,
+          newCount,
+          returnCount,
+          calledCount,
+          waitingCount,
+          allItems
+        };
 
+        issuedAll += issuedCount;
+        newAll += newCount;
+        returnAll += returnCount;
+        calledAll += calledCount;
+        waitingAll += waitingCount;
+      });
+
+      return {
+        date: normalized.date,
+        perDesk,
+        issuedAll,
+        newAll,
+        returnAll,
+        calledAll,
+        waitingAll
+      };
+    }
+
+    function collectLocalMonthDays(monthKey) {
+      const map = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("phan_ban_kham_")) {
+            const dateStr = k.replace("phan_ban_kham_", "");
+            if (dateStr.startsWith(monthKey + "-")) {
+              const raw = JSON.parse(localStorage.getItem(k));
+              map[dateStr] = normalizeState(raw, dateStr);
+            }
+          }
+        }
+      } catch (e) {}
+      if (monthKey === activeDateKey.slice(0, 7)) {
+        map[activeDateKey] = normalizeState(state, activeDateKey);
+      }
+      return map;
+    }
+
+    async function loadMonthData(monthKey) {
+      const localMap = collectLocalMonthDays(monthKey);
+      if (!useFirebase || !dbRoot) {
+        monthCache[monthKey] = localMap;
+        return localMap;
+      }
+
+      try {
+        const snap = await dbRoot
+          .orderByKey()
+          .startAt(`${monthKey}-01`)
+          .endAt(`${monthKey}-31`)
+          .once("value");
+        const val = snap.val() || {};
+        const merged = { ...localMap };
+        Object.keys(val).forEach((dateStr) => {
+          merged[dateStr] = normalizeState(val[dateStr], dateStr);
+          saveLocal(dateStr, merged[dateStr]);
+        });
+        monthCache[monthKey] = merged;
+        return merged;
+      } catch (err) {
+        console.error(err);
+        monthCache[monthKey] = localMap;
+        return localMap;
+      }
+    }
+
+    function renderDaySummary(targetDateKey) {
+      const targetState =
+        targetDateKey === activeDateKey
+          ? normalizeState(state, activeDateKey)
+          : (monthCache[targetDateKey.slice(0, 7)]?.[targetDateKey] || loadLocal(targetDateKey));
+
+      const stats = getDayStats(targetState);
+      const tbody = document.getElementById("summary-tbody");
+      tbody.innerHTML = "";
+
+      DESKS.forEach((name) => {
+        const d = stats.perDesk[name];
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td><strong>${name}</strong></td>
           <td><span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span></td>
-          <td><strong>${issuedCount}</strong> <span class="meta">(Số cuối: #${d.lastNumber})</span></td>
-          <td>${newCount}</td>
-          <td>${returnCount}</td>
-          <td>${calledCount}</td>
-          <td>${waitingCount}</td>
+          <td><strong>${d.issuedCount}</strong> <span class="meta">(Số cuối: #${d.lastNumber})</span></td>
+          <td>${d.newCount}</td>
+          <td>${d.returnCount}</td>
+          <td>${d.calledCount}</td>
+          <td>${d.waitingCount}</td>
         `;
         tbody.appendChild(tr);
       });
@@ -1119,27 +1307,209 @@
       totalRow.innerHTML = `
         <td><strong>TỔNG CỘNG</strong></td>
         <td>—</td>
-        <td><strong>${totalIssuedAll}</strong></td>
-        <td><strong>${totalNewAll}</strong></td>
-        <td><strong>${totalReturnAll}</strong></td>
-        <td><strong>${totalCalledAll}</strong></td>
-        <td><strong>${totalWaitingAll}</strong></td>
+        <td><strong>${stats.issuedAll}</strong></td>
+        <td><strong>${stats.newAll}</strong></td>
+        <td><strong>${stats.returnAll}</strong></td>
+        <td><strong>${stats.calledAll}</strong></td>
+        <td><strong>${stats.waitingAll}</strong></td>
       `;
       tbody.appendChild(totalRow);
 
       document.getElementById("summary-subtitle").textContent =
-        `Ngày ${formatDateVN(new Date())} • Tổng số đã cấp toàn khoa: ${totalIssuedAll} • Đang chờ: ${totalWaitingAll}`;
+        `Ngày ${formatDateVNFromKey(targetDateKey)} • Tổng số đã cấp toàn khoa: ${stats.issuedAll} • Đang chờ: ${stats.waitingAll}`;
     }
 
-    document.getElementById("btn-export-excel").addEventListener("click", () => {
+    async function renderMonthSummary(monthKey) {
+      monthHistoryNoteEl.style.display = "block";
+      monthHistoryNoteEl.textContent = `Đang tổng hợp dữ liệu tháng ${monthKey}...`;
+
+      const map = await loadMonthData(monthKey);
+      const dateKeys = Object.keys(map).sort();
+
+      const deskTotals = {};
+      DESKS.forEach((name) => {
+        deskTotals[name] = {
+          activeDays: 0,
+          issuedCount: 0,
+          newCount: 0,
+          returnCount: 0,
+          calledCount: 0,
+          waitingCount: 0
+        };
+      });
+
+      let grandIssued = 0;
+      let grandNew = 0;
+      let grandReturn = 0;
+      let grandCalled = 0;
+      let grandWaiting = 0;
+
+      dateKeys.forEach((dk) => {
+        const s = getDayStats(map[dk]);
+        grandIssued += s.issuedAll;
+        grandNew += s.newAll;
+        grandReturn += s.returnAll;
+        grandCalled += s.calledAll;
+        grandWaiting += s.waitingAll;
+
+        DESKS.forEach((name) => {
+          const d = s.perDesk[name];
+          if (d.issuedCount > 0 || d.active) deskTotals[name].activeDays += 1;
+          deskTotals[name].issuedCount += d.issuedCount;
+          deskTotals[name].newCount += d.newCount;
+          deskTotals[name].returnCount += d.returnCount;
+          deskTotals[name].calledCount += d.calledCount;
+          deskTotals[name].waitingCount += d.waitingCount;
+        });
+      });
+
+      const tbody = document.getElementById("summary-tbody");
+      tbody.innerHTML = "";
+
+      DESKS.forEach((name) => {
+        const t = deskTotals[name];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${name}</strong></td>
+          <td><span class="meta">${t.activeDays} ngày có dữ liệu</span></td>
+          <td><strong>${t.issuedCount}</strong></td>
+          <td>${t.newCount}</td>
+          <td>${t.returnCount}</td>
+          <td>${t.calledCount}</td>
+          <td>${t.waitingCount}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const totalRow = document.createElement("tr");
+      totalRow.style.background = "#f1f5f9";
+      totalRow.innerHTML = `
+        <td><strong>TỔNG CỘNG THÁNG</strong></td>
+        <td><strong>${dateKeys.length} ngày</strong></td>
+        <td><strong>${grandIssued}</strong></td>
+        <td><strong>${grandNew}</strong></td>
+        <td><strong>${grandReturn}</strong></td>
+        <td><strong>${grandCalled}</strong></td>
+        <td><strong>${grandWaiting}</strong></td>
+      `;
+      tbody.appendChild(totalRow);
+
+      document.getElementById("summary-subtitle").textContent =
+        `Tháng ${monthKey} (${dateKeys.length} ngày lưu trữ) • Tổng lượt cấp: ${grandIssued} • Đã gọi/khám: ${grandCalled}`;
+
+      monthHistoryNoteEl.textContent = dateKeys.length
+        ? `Đã tổng hợp ${dateKeys.length} ngày (${dateKeys[0]} → ${dateKeys[dateKeys.length - 1]}). Bấm "Xuất Excel (.xlsx)" để tải báo cáo cuối tháng.`
+        : `Chưa có dữ liệu lưu trữ nào cho tháng ${monthKey}.`;
+    }
+
+    function renderSummary() {
+      const mode = summaryModeEl.value;
+      if (mode === "month") {
+        dayFilterWrapEl.style.display = "none";
+        monthFilterWrapEl.style.display = "inline-flex";
+        monthFilterWrapEl.style.alignItems = "center";
+        monthFilterWrapEl.style.gap = "6px";
+        const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
+        renderMonthSummary(mKey);
+      } else {
+        dayFilterWrapEl.style.display = "inline-flex";
+        dayFilterWrapEl.style.alignItems = "center";
+        dayFilterWrapEl.style.gap = "6px";
+        monthFilterWrapEl.style.display = "none";
+        monthHistoryNoteEl.style.display = "none";
+        const dKey = summaryDatePickerEl.value || activeDateKey;
+        renderDaySummary(dKey);
+      }
+    }
+
+    summaryModeEl.addEventListener("change", renderSummary);
+    summaryDatePickerEl.addEventListener("change", renderSummary);
+    document.getElementById("btn-load-month").addEventListener("click", () => {
+      const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
+      delete monthCache[mKey];
+      renderMonthSummary(mKey);
+    });
+
+    document.getElementById("btn-export-excel").addEventListener("click", async () => {
       if (typeof XLSX === "undefined") {
         alert("Không tải được thư viện xuất Excel. Vui lòng kiểm tra kết nối mạng.");
         return;
       }
 
+      const mode = summaryModeEl.value;
+      const wb = XLSX.utils.book_new();
+
+      if (mode === "month") {
+        const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
+        const map = await loadMonthData(mKey);
+        const dateKeys = Object.keys(map).sort();
+
+        const monthlyDeskRows = [];
+        const dailyOverviewRows = [];
+
+        const deskAgg = {};
+        DESKS.forEach((name) => {
+          deskAgg[name] = { issued: 0, newP: 0, returnP: 0, called: 0, waiting: 0 };
+        });
+
+        dateKeys.forEach((dk) => {
+          const s = getDayStats(map[dk]);
+          dailyOverviewRows.push({
+            "Ngày": formatDateVNFromKey(dk),
+            "Mã ngày": dk,
+            "Tổng lượt cấp": s.issuedAll,
+            "Bệnh nhân mới": s.newAll,
+            "Khám lại": s.returnAll,
+            "Đã gọi / Đang khám": s.calledAll,
+            "Đang chờ": s.waitingAll
+          });
+
+          DESKS.forEach((name) => {
+            const d = s.perDesk[name];
+            deskAgg[name].issued += d.issuedCount;
+            deskAgg[name].newP += d.newCount;
+            deskAgg[name].returnP += d.returnCount;
+            deskAgg[name].called += d.calledCount;
+            deskAgg[name].waiting += d.waitingCount;
+          });
+        });
+
+        DESKS.forEach((name) => {
+          const a = deskAgg[name];
+          monthlyDeskRows.push({
+            "Tháng": mKey,
+            "Bàn khám": name,
+            "Tổng lượt cấp tháng": a.issued,
+            "Bệnh nhân mới": a.newP,
+            "Khám lại": a.returnP,
+            "Đã gọi / Đang khám": a.called,
+            "Đang chờ": a.waiting
+          });
+        });
+
+        const wsMonthDesk = XLSX.utils.json_to_sheet(
+          monthlyDeskRows.length ? monthlyDeskRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu tháng này" }]
+        );
+        XLSX.utils.book_append_sheet(wb, wsMonthDesk, "TongHopTheoBan");
+
+        const wsDaily = XLSX.utils.json_to_sheet(
+          dailyOverviewRows.length ? dailyOverviewRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu từng ngày" }]
+        );
+        XLSX.utils.book_append_sheet(wb, wsDaily, "ChiTietTungNgay");
+
+        XLSX.writeFile(wb, `Tong-Ket-Thang-Khoa-Rang-${mKey}.xlsx`);
+        return;
+      }
+
+      const dKey = summaryDatePickerEl.value || activeDateKey;
+      const targetState =
+        dKey === activeDateKey
+          ? normalizeState(state, activeDateKey)
+          : (monthCache[dKey.slice(0, 7)]?.[dKey] || loadLocal(dKey));
+
       const rows = [];
       DESKS.forEach((name) => {
-        const d = state.desks[name];
+        const d = targetState.desks[name];
         const allItems = [
           ...d.served.map((x) => ({ ...x, status: "Đã khám" })),
           ...(d.currentCalling ? [{ ...d.currentCalling, status: "Đang khám" }] : []),
@@ -1148,7 +1518,7 @@
 
         allItems.forEach((item) => {
           rows.push({
-            "Ngày": formatDateVN(new Date()),
+            "Ngày": formatDateVNFromKey(dKey),
             "Bàn khám": name,
             "Số thứ tự bàn": item.number,
             "Tên bệnh nhân": item.name,
@@ -1164,21 +1534,22 @@
 
       if (!rows.length) {
         rows.push({
-          "Ngày": formatDateVN(new Date()),
-          "Ghi chú": "Chưa có dữ liệu bệnh nhân hôm nay"
+          "Ngày": formatDateVNFromKey(dKey),
+          "Ghi chú": "Chưa có dữ liệu bệnh nhân ngày này"
         });
       }
 
       const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "TongKetPhanBan");
-      XLSX.writeFile(wb, `Phan-Ban-Kham-Khoa-Rang-${getTodayKey()}.xlsx`);
+      XLSX.writeFile(wb, `Phan-Ban-Kham-Khoa-Rang-${dKey}.xlsx`);
     });
 
     document.getElementById("btn-reset-day").addEventListener("click", () => {
-      const ok = confirm("Bạn có chắc muốn RESET toàn bộ số thứ tự riêng của từng bàn và hàng chờ ngày hôm nay không?");
+      switchToRealTimeDayIfChanged();
+      if (!requireActionPassword(`reset dữ liệu ngày ${formatDateVNFromKey(activeDateKey)}`)) return;
+      const ok = confirm(`Bạn có chắc muốn RESET toàn bộ số thứ tự và hàng chờ của ngày ${formatDateVNFromKey(activeDateKey)} không?`);
       if (!ok) return;
-      const fresh = createInitialDayState(getTodayKey());
+      const fresh = createInitialDayState(activeDateKey);
       commitState(fresh);
       document.getElementById("last-ticket").style.display = "none";
     });
@@ -1197,6 +1568,17 @@
       renderStationView();
       renderSummary();
     }
+
+    // Kiểm tra sang ngày mới theo thời gian thực mỗi 30 giây và khi quay lại tab
+    setInterval(() => {
+      switchToRealTimeDayIfChanged();
+    }, 30000);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        switchToRealTimeDayIfChanged();
+      }
+    });
 
     updateDateDisplay();
     initFirebase();
