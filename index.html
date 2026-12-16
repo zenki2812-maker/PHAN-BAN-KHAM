@@ -194,6 +194,33 @@
       color: var(--text);
     }
 
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid #fecaca;
+      background: #fef2f2;
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: var(--danger);
+      cursor: pointer;
+    }
+
+    .checkbox-row label {
+      margin: 0;
+      color: #991b1b;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
     .filter-inline {
       display: flex;
       flex-wrap: wrap;
@@ -247,6 +274,14 @@
     }
 
     .btn-outline:hover:not(:disabled) { background: #f8fafc; }
+
+    .btn-warning-outline {
+      background: #fffbeb;
+      border-color: #fcd34d;
+      color: #92400e;
+    }
+
+    .btn-warning-outline:hover:not(:disabled) { background: #fef3c7; }
 
     .btn-success {
       background: var(--success);
@@ -359,6 +394,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 20px;
+      align-items: start;
     }
 
     @media (max-width: 800px) {
@@ -399,6 +435,10 @@
       font-size: 14px;
     }
 
+    .queue-item.priority-row {
+      background: #fff7ed;
+    }
+
     .queue-item:last-child { border-bottom: none; }
 
     .queue-actions {
@@ -418,6 +458,7 @@
 
     .tag-new { background: #dbeafe; color: #1d4ed8; }
     .tag-re { background: #fef3c7; color: #b45309; }
+    .tag-prio { background: #fee2e2; color: #b91c1c; }
 
     .toolbar {
       display: flex;
@@ -449,7 +490,7 @@
     .empty {
       text-align: center;
       color: var(--muted);
-      padding: 24px;
+      padding: 20px;
       font-size: 14px;
     }
 
@@ -502,6 +543,11 @@
             <div id="return-desk-wrap" style="display:none;">
               <label for="preferred-desk">Bàn khám lần trước (nếu có)</label>
               <select id="preferred-desk"></select>
+            </div>
+
+            <div class="checkbox-row">
+              <input type="checkbox" id="patient-priority" />
+              <label for="patient-priority">Bệnh nhân ưu tiên (đẩy lên trước lượt chờ thường)</label>
             </div>
 
             <button type="submit" class="btn-primary">+ Cấp số ngay</button>
@@ -577,10 +623,10 @@
                 <th>Bàn khám</th>
                 <th>Trạng thái / Số ngày mở</th>
                 <th>Tổng số đã cấp</th>
-                <th>Bệnh nhân mới</th>
-                <th>Khám lại</th>
-                <th>Đã gọi / Đang khám</th>
-                <th>Đang chờ</th>
+                <th>BN ưu tiên</th>
+                <th>Bệnh nhân mới / Khám lại</th>
+                <th>Đã khám xong</th>
+                <th>Đang chờ / Bỏ qua</th>
               </tr>
             </thead>
             <tbody id="summary-tbody"></tbody>
@@ -651,7 +697,7 @@
     let dbRoot = null;
     let dbRef = null;
     let useFirebase = false;
-    let monthCache = {}; // { "YYYY-MM": { "YYYY-MM-DD": normalizedState } }
+    let monthCache = {};
 
     const syncBadgeEl = document.getElementById("sync-status");
     const noticeBoxEl = document.getElementById("firebase-notice");
@@ -680,6 +726,7 @@
           lastNumber: 0,
           currentCalling: null,
           queue: [],
+          skipped: [],
           served: []
         };
       });
@@ -699,14 +746,27 @@
 
       DESKS.forEach((name) => {
         const d = raw.desks && raw.desks[name] ? raw.desks[name] : {};
-        const queue = Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {});
-        const served = Array.isArray(d.served) ? d.served : Object.values(d.served || {});
-        const currentCalling = d.currentCalling || null;
+        const queue = (Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {})).map((x) => ({
+          ...x,
+          priority: Boolean(x && x.priority)
+        }));
+        const skipped = (Array.isArray(d.skipped) ? d.skipped : Object.values(d.skipped || {})).map((x) => ({
+          ...x,
+          priority: Boolean(x && x.priority)
+        }));
+        const served = (Array.isArray(d.served) ? d.served : Object.values(d.served || {})).map((x) => ({
+          ...x,
+          priority: Boolean(x && x.priority)
+        }));
+        const currentCalling = d.currentCalling
+          ? { ...d.currentCalling, priority: Boolean(d.currentCalling.priority) }
+          : null;
 
         const maxExistingNum = Math.max(
           0,
           Number(d.lastNumber) || 0,
           ...queue.map((x) => Number(x && x.number) || 0),
+          ...skipped.map((x) => Number(x && x.number) || 0),
           ...served.map((x) => Number(x && x.number) || 0),
           currentCalling ? (Number(currentCalling.number) || 0) : 0
         );
@@ -716,6 +776,7 @@
           lastNumber: maxExistingNum,
           currentCalling,
           queue,
+          skipped,
           served
         };
       });
@@ -875,6 +936,7 @@
     const patientTypeEl = document.getElementById("patient-type");
     const returnDeskWrapEl = document.getElementById("return-desk-wrap");
     const preferredDeskEl = document.getElementById("preferred-desk");
+    const patientPriorityEl = document.getElementById("patient-priority");
 
     DESKS.forEach((d) => {
       const opt = document.createElement("option");
@@ -891,7 +953,20 @@
       return DESKS.filter((name) => state.desks[name] && state.desks[name].active);
     }
 
-    function issueTicketToDesk(draftState, deskName, name, type, extraNote = "") {
+    // Chèn bệnh nhân ưu tiên sau các bệnh nhân ưu tiên hiện có (trước BN thường)
+    function insertIntoQueueByPriority(queueArr, ticket) {
+      if (!ticket.priority) {
+        queueArr.push(ticket);
+        return;
+      }
+      let insertIdx = 0;
+      while (insertIdx < queueArr.length && queueArr[insertIdx].priority) {
+        insertIdx += 1;
+      }
+      queueArr.splice(insertIdx, 0, ticket);
+    }
+
+    function issueTicketToDesk(draftState, deskName, name, type, isPriority = false, extraNote = "") {
       const targetDesk = draftState.desks[deskName];
       if (!targetDesk) return null;
 
@@ -900,11 +975,12 @@
         number: targetDesk.lastNumber,
         name,
         type,
+        priority: Boolean(isPriority),
         desk: deskName,
         note: extraNote,
         createdAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
       };
-      targetDesk.queue.push(ticket);
+      insertIntoQueueByPriority(targetDesk.queue, ticket);
       return ticket;
     }
 
@@ -922,23 +998,26 @@
       const name = nameInput.value.trim() || "Bệnh nhân";
       const type = patientTypeEl.value;
       const preferredDesk = preferredDeskEl.value;
+      const isPriority = Boolean(patientPriorityEl.checked);
 
       const next = normalizeState(state, activeDateKey);
       const assignedDesk = pickDeskForPatientFrom(next, type, preferredDesk);
       if (!assignedDesk) return;
 
-      const ticket = issueTicketToDesk(next, assignedDesk, name, type);
+      const ticket = issueTicketToDesk(next, assignedDesk, name, type, isPriority);
       if (!ticket) return;
 
       commitState(next);
 
       document.getElementById("last-ticket").style.display = "block";
       document.getElementById("ticket-num").textContent = `#${ticket.number}`;
-      document.getElementById("ticket-desk").textContent = `→ Phân về: ${ticket.desk} (Số riêng của bàn)`;
+      document.getElementById("ticket-desk").textContent =
+        `→ Phân về: ${ticket.desk}${ticket.priority ? " • ƯU TIÊN" : ""}`;
       document.getElementById("ticket-info").textContent =
-        `${ticket.name} • ${ticket.type === "NEW" ? "Bệnh nhân mới" : "Khám lại"} • Lúc ${ticket.createdAt}`;
+        `${ticket.name} • ${ticket.type === "NEW" ? "Bệnh nhân mới" : "Khám lại"}${ticket.priority ? " • Ưu tiên" : ""} • Lúc ${ticket.createdAt}`;
 
       nameInput.value = "";
+      patientPriorityEl.checked = false;
       nameInput.focus();
     });
 
@@ -983,7 +1062,7 @@
       if (!moved) return;
 
       const noteText = `Chuyển từ ${fromDeskName} (số cũ #${moved.number})`;
-      const newTicket = issueTicketToDesk(next, targetDeskName, moved.name, moved.type, noteText);
+      const newTicket = issueTicketToDesk(next, targetDeskName, moved.name, moved.type, moved.priority, noteText);
       commitState(next);
 
       if (newTicket) {
@@ -1036,7 +1115,7 @@
           moving.forEach((item) => {
             const target = pickDeskForPatientFrom(next, "NEW", null);
             if (target) {
-              issueTicketToDesk(next, target, item.name, item.type, `Tự động chuyển do tắt ${deskName}`);
+              issueTicketToDesk(next, target, item.name, item.type, item.priority, `Tự động chuyển do tắt ${deskName}`);
             }
           });
           alert(`Đã tắt ${deskName} và tự động chuyển ${moving.length} bệnh nhân đang chờ sang các bàn đang bật.`);
@@ -1066,6 +1145,64 @@
       commitState(next);
     }
 
+    // Bỏ qua số đang gọi nếu không thấy bệnh nhân -> đưa sang danh sách chờ gọi lại và tự gọi người tiếp theo nếu có
+    function skipCurrentPatient(deskName) {
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
+      if (!desk.currentCalling) return;
+
+      const skippedPatient = {
+        ...desk.currentCalling,
+        skippedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
+        skipCount: (Number(desk.currentCalling.skipCount) || 0) + 1
+      };
+      delete skippedPatient.calledAt;
+      desk.skipped.push(skippedPatient);
+
+      if (desk.queue.length > 0) {
+        const nextPatient = desk.queue.shift();
+        nextPatient.calledAt = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+        desk.currentCalling = nextPatient;
+      } else {
+        desk.currentCalling = null;
+      }
+
+      commitState(next);
+    }
+
+    // Gọi lại bệnh nhân từ danh sách đã bỏ qua (đưa lên gọi ngay hoặc chuyển vào đầu lượt chờ)
+    function recallSkippedPatient(deskName, skippedIndex) {
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
+      if (!desk.skipped || !desk.skipped[skippedIndex]) return;
+
+      const [recalled] = desk.skipped.splice(skippedIndex, 1);
+
+      if (desk.currentCalling) {
+        // Nếu đang có người khám thì đưa người quay lại lên đầu hàng chờ (sau BN ưu tiên khác)
+        const itemToQueue = {
+          ...recalled,
+          recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+        };
+        if (itemToQueue.priority) {
+          desk.queue.unshift(itemToQueue);
+        } else {
+          let insertIdx = 0;
+          while (insertIdx < desk.queue.length && desk.queue[insertIdx].priority) {
+            insertIdx += 1;
+          }
+          desk.queue.splice(insertIdx, 0, itemToQueue);
+        }
+      } else {
+        desk.currentCalling = {
+          ...recalled,
+          calledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+        };
+      }
+
+      commitState(next);
+    }
+
     function finishCurrentPatient(deskName) {
       const next = normalizeState(state, activeDateKey);
       const desk = next.desks[deskName];
@@ -1079,12 +1216,19 @@
       commitState(next);
     }
 
+    function renderPatientBadges(p) {
+      const prioTag = p.priority ? `<span class="tag tag-prio">Ưu tiên</span>` : "";
+      const typeTag = `<span class="tag ${p.type === "NEW" ? "tag-new" : "tag-re"}">${p.type === "NEW" ? "Mới" : "Khám lại"}</span>`;
+      return `${prioTag}${typeTag}`;
+    }
+
     function renderReceptionDesks() {
       const wrap = document.getElementById("reception-desks");
       wrap.innerHTML = "";
 
       DESKS.forEach((name) => {
         const d = state.desks[name];
+        const prioWaiting = d.queue.filter((x) => x.priority).length;
         const div = document.createElement("div");
         div.className = `desk-mini ${d.active ? "" : "off"}`;
         div.innerHTML = `
@@ -1094,8 +1238,8 @@
           </div>
           <div class="current-num">${d.currentCalling ? "#" + d.currentCalling.number : "--"}</div>
           <div class="meta">
-            Số cấp bàn: <strong>${d.lastNumber}</strong> • Chờ: <strong>${d.queue.length}</strong><br/>
-            Đã gọi: <strong>${d.served.length + (d.currentCalling ? 1 : 0)}</strong>
+            Chờ: <strong>${d.queue.length}</strong>${prioWaiting ? ` (${prioWaiting} ưu tiên)` : ""} • Bỏ qua: <strong>${d.skipped.length}</strong><br/>
+            Đã khám: <strong>${d.served.length}</strong> • Số cấp: <strong>${d.lastNumber}</strong>
           </div>
           <div style="margin-top:10px;">
             <button class="btn-sm btn-outline" onclick="toggleDesk('${name}')">
@@ -1115,7 +1259,7 @@
         const d = state.desks[name];
         const btn = document.createElement("button");
         btn.className = `desk-pill ${name === selectedStationDesk ? "active" : ""}`;
-        btn.textContent = `${name} (${d.queue.length})${d.active ? "" : " • Tắt"}`;
+        btn.textContent = `${name} (${d.queue.length})${d.skipped.length ? ` • Bỏ qua:${d.skipped.length}` : ""}${d.active ? "" : " • Tắt"}`;
         btn.onclick = () => {
           selectedStationDesk = name;
           renderStationView();
@@ -1129,21 +1273,34 @@
 
       const queueHtml = d.queue.length
         ? `<ul class="queue-list">${d.queue.map((p, idx) => `
-            <li class="queue-item">
+            <li class="queue-item ${p.priority ? "priority-row" : ""}">
               <div>
                 <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
-                <span class="tag ${p.type === "NEW" ? "tag-new" : "tag-re"}">
-                  ${p.type === "NEW" ? "Mới" : "Khám lại"}
-                </span>
+                ${renderPatientBadges(p)}
                 <div class="meta">Cấp lúc ${p.createdAt}${p.note ? ` • ${escapeHtml(p.note)}` : ""}</div>
               </div>
               <div class="queue-actions">
                 <button type="button" class="btn-sm btn-outline" onclick="promptMovePatient('${selectedStationDesk}', ${idx})">🔐 Đổi bàn</button>
-                <span class="meta">Chờ #${idx + 1}</span>
+                <span class="meta">#${idx + 1}</span>
               </div>
             </li>
           `).join("")}</ul>`
         : `<div class="empty">Không có bệnh nhân nào đang chờ tại ${selectedStationDesk}.</div>`;
+
+      const skippedHtml = d.skipped.length
+        ? `<ul class="queue-list">${d.skipped.map((p, idx) => `
+            <li class="queue-item">
+              <div>
+                <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
+                ${renderPatientBadges(p)}
+                <div class="meta">Vắng lúc ${p.skippedAt || "--:--"} (bỏ qua ${p.skipCount || 1} lần)</div>
+              </div>
+              <div class="queue-actions">
+                <button type="button" class="btn-sm btn-warning-outline" onclick="recallSkippedPatient('${selectedStationDesk}', ${idx})">Gọi lại</button>
+              </div>
+            </li>
+          `).join("")}</ul>`
+        : `<div class="empty">Chưa có số nào bị bỏ qua.</div>`;
 
       panel.innerHTML = `
         <div class="card">
@@ -1156,14 +1313,17 @@
             <div class="meta">ĐANG MỜI VÀO KHÁM</div>
             <div class="num">${cur ? "#" + cur.number : "--"}</div>
             <div style="font-size:16px;font-weight:700;margin-top:4px;">
-              ${cur ? `${escapeHtml(cur.name)} <span class="tag ${cur.type === "NEW" ? "tag-new" : "tag-re"}">${cur.type === "NEW" ? "Bệnh nhân mới" : "Khám lại"}</span>` : "Chưa gọi số"}
+              ${cur ? `${escapeHtml(cur.name)} ${renderPatientBadges(cur)}` : "Chưa gọi số"}
             </div>
             ${cur ? `<div class="meta" style="margin-top:4px;">Gọi lúc ${cur.calledAt || cur.createdAt}</div>` : ""}
           </div>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button class="btn-primary" style="flex:1;" ${!d.queue.length ? "disabled" : ""} onclick="callNextPatient('${selectedStationDesk}')">
+            <button class="btn-primary" style="flex:1;min-width:160px;" ${!d.queue.length ? "disabled" : ""} onclick="callNextPatient('${selectedStationDesk}')">
               Gọi số tiếp theo (${d.queue.length})
+            </button>
+            <button class="btn-warning-outline" style="padding:11px 14px;" ${!cur ? "disabled" : ""} onclick="skipCurrentPatient('${selectedStationDesk}')">
+              Bỏ qua (Chờ lại)
             </button>
             <button class="btn-outline" style="padding:11px 14px;" ${!cur ? "disabled" : ""} onclick="finishCurrentPatient('${selectedStationDesk}')">
               Hoàn tất lượt
@@ -1171,9 +1331,16 @@
           </div>
         </div>
 
-        <div class="card">
-          <h3>Danh sách chờ tại ${selectedStationDesk} (${d.queue.length})</h3>
-          ${queueHtml}
+        <div style="display:flex;flex-direction:column;gap:18px;">
+          <div class="card">
+            <h3>Danh sách chờ tại ${selectedStationDesk} (${d.queue.length})</h3>
+            ${queueHtml}
+          </div>
+
+          <div class="card">
+            <h3>Số đã bỏ qua / Chờ gọi lại (${d.skipped.length})</h3>
+            ${skippedHtml}
+          </div>
         </div>
       `;
     }
@@ -1182,50 +1349,58 @@
       const normalized = normalizeState(dayState, dayState?.date || activeDateKey);
       const perDesk = {};
       let issuedAll = 0;
+      let priorityAll = 0;
       let newAll = 0;
       let returnAll = 0;
-      let calledAll = 0;
-      let waitingAll = 0;
+      let servedAll = 0;
+      let waitingAndSkippedAll = 0;
 
       DESKS.forEach((name) => {
         const d = normalized.desks[name];
         const allItems = [
           ...d.queue,
+          ...d.skipped,
           ...(d.currentCalling ? [d.currentCalling] : []),
           ...d.served
         ];
+        const prioCount = allItems.filter((x) => Boolean(x.priority)).length;
         const newCount = allItems.filter((x) => x.type === "NEW").length;
         const returnCount = allItems.filter((x) => x.type === "RETURN").length;
-        const calledCount = d.served.length + (d.currentCalling ? 1 : 0);
-        const waitingCount = d.queue.length;
+        const servedCount = d.served.length;
+        const activeOrWaitCount = d.queue.length + d.skipped.length + (d.currentCalling ? 1 : 0);
         const issuedCount = Math.max(Number(d.lastNumber) || 0, allItems.length);
 
         perDesk[name] = {
           active: d.active,
           lastNumber: Number(d.lastNumber) || 0,
           issuedCount,
+          prioCount,
           newCount,
           returnCount,
-          calledCount,
-          waitingCount,
+          servedCount,
+          waitingCount: d.queue.length,
+          skippedCount: d.skipped.length,
+          activeOrWaitCount,
           allItems
         };
 
         issuedAll += issuedCount;
+        priorityAll += prioCount;
         newAll += newCount;
         returnAll += returnCount;
-        calledAll += calledCount;
-        waitingAll += waitingCount;
+        servedAll += servedCount;
+        waitingAndSkippedAll += activeOrWaitCount;
       });
 
       return {
         date: normalized.date,
         perDesk,
         issuedAll,
+        priorityAll,
         newAll,
         returnAll,
-        calledAll,
-        waitingAll
+        servedAll,
+        waitingAndSkippedAll
       };
     }
 
@@ -1294,10 +1469,10 @@
           <td><strong>${name}</strong></td>
           <td><span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span></td>
           <td><strong>${d.issuedCount}</strong> <span class="meta">(Số cuối: #${d.lastNumber})</span></td>
-          <td>${d.newCount}</td>
-          <td>${d.returnCount}</td>
-          <td>${d.calledCount}</td>
-          <td>${d.waitingCount}</td>
+          <td><strong>${d.prioCount}</strong></td>
+          <td>${d.newCount} mới / ${d.returnCount} lại</td>
+          <td>${d.servedCount}</td>
+          <td>${d.waitingCount} chờ / ${d.skippedCount} bỏ qua</td>
         `;
         tbody.appendChild(tr);
       });
@@ -1308,15 +1483,15 @@
         <td><strong>TỔNG CỘNG</strong></td>
         <td>—</td>
         <td><strong>${stats.issuedAll}</strong></td>
-        <td><strong>${stats.newAll}</strong></td>
-        <td><strong>${stats.returnAll}</strong></td>
-        <td><strong>${stats.calledAll}</strong></td>
-        <td><strong>${stats.waitingAll}</strong></td>
+        <td><strong>${stats.priorityAll}</strong></td>
+        <td><strong>${stats.newAll} mới / ${stats.returnAll} lại</strong></td>
+        <td><strong>${stats.servedAll}</strong></td>
+        <td><strong>${stats.waitingAndSkippedAll}</strong></td>
       `;
       tbody.appendChild(totalRow);
 
       document.getElementById("summary-subtitle").textContent =
-        `Ngày ${formatDateVNFromKey(targetDateKey)} • Tổng số đã cấp toàn khoa: ${stats.issuedAll} • Đang chờ: ${stats.waitingAll}`;
+        `Ngày ${formatDateVNFromKey(targetDateKey)} • Tổng số cấp: ${stats.issuedAll} • Ưu tiên: ${stats.priorityAll} • Đã khám xong: ${stats.servedAll}`;
     }
 
     async function renderMonthSummary(monthKey) {
@@ -1331,35 +1506,39 @@
         deskTotals[name] = {
           activeDays: 0,
           issuedCount: 0,
+          prioCount: 0,
           newCount: 0,
           returnCount: 0,
-          calledCount: 0,
-          waitingCount: 0
+          servedCount: 0,
+          waitingAndSkipped: 0
         };
       });
 
       let grandIssued = 0;
+      let grandPrio = 0;
       let grandNew = 0;
       let grandReturn = 0;
-      let grandCalled = 0;
-      let grandWaiting = 0;
+      let grandServed = 0;
+      let grandWaitSkip = 0;
 
       dateKeys.forEach((dk) => {
         const s = getDayStats(map[dk]);
         grandIssued += s.issuedAll;
+        grandPrio += s.priorityAll;
         grandNew += s.newAll;
         grandReturn += s.returnAll;
-        grandCalled += s.calledAll;
-        grandWaiting += s.waitingAll;
+        grandServed += s.servedAll;
+        grandWaitSkip += s.waitingAndSkippedAll;
 
         DESKS.forEach((name) => {
           const d = s.perDesk[name];
           if (d.issuedCount > 0 || d.active) deskTotals[name].activeDays += 1;
           deskTotals[name].issuedCount += d.issuedCount;
+          deskTotals[name].prioCount += d.prioCount;
           deskTotals[name].newCount += d.newCount;
           deskTotals[name].returnCount += d.returnCount;
-          deskTotals[name].calledCount += d.calledCount;
-          deskTotals[name].waitingCount += d.waitingCount;
+          deskTotals[name].servedCount += d.servedCount;
+          deskTotals[name].waitingAndSkipped += d.activeOrWaitCount;
         });
       });
 
@@ -1373,10 +1552,10 @@
           <td><strong>${name}</strong></td>
           <td><span class="meta">${t.activeDays} ngày có dữ liệu</span></td>
           <td><strong>${t.issuedCount}</strong></td>
-          <td>${t.newCount}</td>
-          <td>${t.returnCount}</td>
-          <td>${t.calledCount}</td>
-          <td>${t.waitingCount}</td>
+          <td><strong>${t.prioCount}</strong></td>
+          <td>${t.newCount} mới / ${t.returnCount} lại</td>
+          <td>${t.servedCount}</td>
+          <td>${t.waitingAndSkipped}</td>
         `;
         tbody.appendChild(tr);
       });
@@ -1387,15 +1566,15 @@
         <td><strong>TỔNG CỘNG THÁNG</strong></td>
         <td><strong>${dateKeys.length} ngày</strong></td>
         <td><strong>${grandIssued}</strong></td>
-        <td><strong>${grandNew}</strong></td>
-        <td><strong>${grandReturn}</strong></td>
-        <td><strong>${grandCalled}</strong></td>
-        <td><strong>${grandWaiting}</strong></td>
+        <td><strong>${grandPrio}</strong></td>
+        <td><strong>${grandNew} mới / ${grandReturn} lại</strong></td>
+        <td><strong>${grandServed}</strong></td>
+        <td><strong>${grandWaitSkip}</strong></td>
       `;
       tbody.appendChild(totalRow);
 
       document.getElementById("summary-subtitle").textContent =
-        `Tháng ${monthKey} (${dateKeys.length} ngày lưu trữ) • Tổng lượt cấp: ${grandIssued} • Đã gọi/khám: ${grandCalled}`;
+        `Tháng ${monthKey} (${dateKeys.length} ngày lưu trữ) • Tổng lượt cấp: ${grandIssued} • Ưu tiên: ${grandPrio} • Đã khám xong: ${grandServed}`;
 
       monthHistoryNoteEl.textContent = dateKeys.length
         ? `Đã tổng hợp ${dateKeys.length} ngày (${dateKeys[0]} → ${dateKeys[dateKeys.length - 1]}). Bấm "Xuất Excel (.xlsx)" để tải báo cáo cuối tháng.`
@@ -1449,7 +1628,7 @@
 
         const deskAgg = {};
         DESKS.forEach((name) => {
-          deskAgg[name] = { issued: 0, newP: 0, returnP: 0, called: 0, waiting: 0 };
+          deskAgg[name] = { issued: 0, prio: 0, newP: 0, returnP: 0, served: 0, waitSkip: 0 };
         });
 
         dateKeys.forEach((dk) => {
@@ -1458,19 +1637,21 @@
             "Ngày": formatDateVNFromKey(dk),
             "Mã ngày": dk,
             "Tổng lượt cấp": s.issuedAll,
+            "BN ưu tiên": s.priorityAll,
             "Bệnh nhân mới": s.newAll,
             "Khám lại": s.returnAll,
-            "Đã gọi / Đang khám": s.calledAll,
-            "Đang chờ": s.waitingAll
+            "Đã khám xong": s.servedAll,
+            "Đang chờ / Bỏ qua": s.waitingAndSkippedAll
           });
 
           DESKS.forEach((name) => {
             const d = s.perDesk[name];
             deskAgg[name].issued += d.issuedCount;
+            deskAgg[name].prio += d.prioCount;
             deskAgg[name].newP += d.newCount;
             deskAgg[name].returnP += d.returnCount;
-            deskAgg[name].called += d.calledCount;
-            deskAgg[name].waiting += d.waitingCount;
+            deskAgg[name].served += d.servedCount;
+            deskAgg[name].waitSkip += d.activeOrWaitCount;
           });
         });
 
@@ -1480,10 +1661,11 @@
             "Tháng": mKey,
             "Bàn khám": name,
             "Tổng lượt cấp tháng": a.issued,
+            "BN ưu tiên": a.prio,
             "Bệnh nhân mới": a.newP,
             "Khám lại": a.returnP,
-            "Đã gọi / Đang khám": a.called,
-            "Đang chờ": a.waiting
+            "Đã khám xong": a.served,
+            "Đang chờ / Bỏ qua": a.waitSkip
           });
         });
 
@@ -1513,7 +1695,8 @@
         const allItems = [
           ...d.served.map((x) => ({ ...x, status: "Đã khám" })),
           ...(d.currentCalling ? [{ ...d.currentCalling, status: "Đang khám" }] : []),
-          ...d.queue.map((x) => ({ ...x, status: "Đang chờ" }))
+          ...d.queue.map((x) => ({ ...x, status: "Đang chờ" })),
+          ...d.skipped.map((x) => ({ ...x, status: "Đã bỏ qua (chờ lại)" }))
         ].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
 
         allItems.forEach((item) => {
@@ -1522,10 +1705,12 @@
             "Bàn khám": name,
             "Số thứ tự bàn": item.number,
             "Tên bệnh nhân": item.name,
+            "Ưu tiên": item.priority ? "Có" : "Không",
             "Loại bệnh nhân": item.type === "NEW" ? "Bệnh nhân mới" : "Khám lại",
             "Trạng thái": item.status,
             "Giờ cấp số": item.createdAt || "",
             "Giờ gọi": item.calledAt || "",
+            "Giờ bỏ qua": item.skippedAt || "",
             "Giờ hoàn tất": item.finishedAt || "",
             "Ghi chú": item.note || ""
           });
@@ -1569,7 +1754,6 @@
       renderSummary();
     }
 
-    // Kiểm tra sang ngày mới theo thời gian thực mỗi 30 giây và khi quay lại tab
     setInterval(() => {
       switchToRealTimeDayIfChanged();
     }, 30000);
