@@ -15,8 +15,8 @@
       --card: #ffffff;
       --primary: #0f766e;
       --primary-dark: #115e59;
-      --clinic-red: #b91c1c;
-      --clinic-red-dark: #991b1b;
+      --clinic-green: #15803d;
+      --clinic-green-dark: #14532d;
       --clinic-dark-panel: #14171f;
       --clinic-card-panel: #1e222d;
       --accent: #2563eb;
@@ -385,7 +385,7 @@
       line-height: 1.5;
     }
 
-    /* GIAO DIỆN 2. BÀN KHÁM TỐI ƯU ĐIỆN THOẠI THEO MÀU LOGO BỆNH VIỆN (ĐỎ ĐÔ - TRẮNG - XANH NGỌC) */
+    /* GIAO DIỆN 2. BÀN KHÁM TỐI ƯU ĐIỆN THOẠI THEO MÀU XANH LÁ LOGO BỆNH VIỆN */
     .mobile-station-shell {
       max-width: 460px;
       margin: 0 auto;
@@ -410,7 +410,7 @@
       margin: 0;
       font-size: 12px;
       font-weight: 700;
-      color: var(--clinic-red-dark);
+      color: var(--clinic-green-dark);
       white-space: nowrap;
     }
 
@@ -426,7 +426,7 @@
     }
 
     .mobile-banner {
-      background: linear-gradient(135deg, var(--clinic-red-dark) 0%, var(--clinic-red) 100%);
+      background: linear-gradient(135deg, var(--clinic-green-dark) 0%, var(--clinic-green) 100%);
       padding: 16px 18px 18px;
       display: flex;
       justify-content: space-between;
@@ -460,8 +460,8 @@
     }
 
     .mobile-conn-pill.ok {
-      background: rgba(22, 163, 74, 0.28);
-      border: 1px solid rgba(134, 239, 172, 0.6);
+      background: rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(187, 247, 208, 0.75);
     }
 
     .mobile-main-box {
@@ -477,7 +477,7 @@
       font-size: 13px;
       font-weight: 800;
       letter-spacing: 1px;
-      color: #fca5a5;
+      color: #86efac;
       text-transform: uppercase;
     }
 
@@ -527,10 +527,10 @@
       font-weight: 900;
       letter-spacing: 0.6px;
       color: #ffffff;
-      background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
-      border: 1px solid #f87171;
+      background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+      border: 1px solid #4ade80;
       border-radius: 14px;
-      box-shadow: 0 6px 16px rgba(153, 27, 27, 0.45);
+      box-shadow: 0 6px 16px rgba(21, 128, 61, 0.45);
       text-transform: uppercase;
     }
 
@@ -561,9 +561,9 @@
     }
 
     .btn-mobile-skip {
-      background: #4b4340;
+      background: #3f4654;
       color: #f8fafc;
-      border: 1px solid #78716c;
+      border: 1px solid #64748b;
     }
 
     .mobile-lists-wrap {
@@ -610,7 +610,7 @@
     }
 
     .queue-item.priority-row {
-      background: #fef2f2;
+      background: #f0fdf4;
     }
 
     .queue-item:last-child { border-bottom: none; }
@@ -1396,7 +1396,6 @@
       commitState(next);
     }
 
-    // Nút GỌI LẠI: cập nhật giờ gọi lại cho số đang mời, hoặc gọi lại số đầu tiên trong danh sách qua lượt nếu đang trống
     function recallPatientAtDesk(deskName) {
       const next = normalizeState(state, activeDateKey);
       const desk = next.desks[deskName];
@@ -1943,110 +1942,4 @@
             "BN ưu tiên": a.prio,
             "Bệnh nhân mới": a.newP,
             "Khám lại": a.returnP,
-            "Đã khám xong": a.served,
-            "Đang chờ / Qua lượt": a.waitSkip
-          });
-        });
-
-        const wsMonthDesk = XLSX.utils.json_to_sheet(
-          monthlyDeskRows.length ? monthlyDeskRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu tháng này" }]
-        );
-        XLSX.utils.book_append_sheet(wb, wsMonthDesk, "TongHopTheoBan");
-
-        const wsDaily = XLSX.utils.json_to_sheet(
-          dailyOverviewRows.length ? dailyOverviewRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu từng ngày" }]
-        );
-        XLSX.utils.book_append_sheet(wb, wsDaily, "ChiTietTungNgay");
-
-        XLSX.writeFile(wb, `Tong-Ket-Thang-Khoa-Rang-${mKey}.xlsx`);
-        return;
-      }
-
-      const dKey = summaryDatePickerEl.value || activeDateKey;
-      const targetState =
-        dKey === activeDateKey
-          ? normalizeState(state, activeDateKey)
-          : (monthCache[dKey.slice(0, 7)]?.[dKey] || loadLocal(dKey));
-
-      const rows = [];
-      DESKS.forEach((name) => {
-        const d = targetState.desks[name];
-        const allItems = [
-          ...d.served.map((x) => ({ ...x, status: "Đã khám" })),
-          ...(d.currentCalling ? [{ ...d.currentCalling, status: "Đang khám" }] : []),
-          ...d.queue.map((x) => ({ ...x, status: "Đang chờ" })),
-          ...d.skipped.map((x) => ({ ...x, status: "Đã qua lượt" }))
-        ].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
-
-        allItems.forEach((item) => {
-          rows.push({
-            "Ngày": formatDateVNFromKey(dKey),
-            "Bàn khám": name,
-            "Số thứ tự bàn": item.number,
-            "Mã barcode": item.barcode || "",
-            "Tên / Mã hiển thị": item.name,
-            "Ưu tiên": item.priority ? "Có" : "Không",
-            "Loại bệnh nhân": item.type === "NEW" ? "Bệnh nhân mới" : "Khám lại",
-            "Trạng thái": item.status,
-            "Giờ cấp số": item.createdAt || "",
-            "Giờ gọi": item.calledAt || "",
-            "Giờ qua lượt": item.skippedAt || "",
-            "Giờ hoàn tất": item.finishedAt || "",
-            "Ghi chú": item.note || ""
-          });
-        });
-      });
-
-      if (!rows.length) {
-        rows.push({
-          "Ngày": formatDateVNFromKey(dKey),
-          "Ghi chú": "Chưa có dữ liệu bệnh nhân ngày này"
-        });
-      }
-
-      const ws = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(wb, ws, "TongKetPhanBan");
-      XLSX.writeFile(wb, `Phan-Ban-Kham-Khoa-Rang-${dKey}.xlsx`);
-    });
-
-    document.getElementById("btn-reset-day").addEventListener("click", () => {
-      switchToRealTimeDayIfChanged();
-      if (!requireActionPassword(`reset dữ liệu ngày ${formatDateVNFromKey(activeDateKey)}`)) return;
-      const ok = confirm(`Bạn có chắc muốn RESET toàn bộ số thứ tự và hàng chờ của ngày ${formatDateVNFromKey(activeDateKey)} không?`);
-      if (!ok) return;
-      const fresh = createInitialDayState(activeDateKey);
-      commitState(fresh);
-      document.getElementById("last-ticket").style.display = "none";
-    });
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function renderAll() {
-      updateDateDisplay();
-      renderReceptionDesks();
-      renderStationView();
-      renderSummary();
-    }
-
-    setInterval(() => {
-      switchToRealTimeDayIfChanged();
-    }, 30000);
-
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        switchToRealTimeDayIfChanged();
-      }
-    });
-
-    updateDateDisplay();
-    initFirebase();
-    focusScanInputIfReceptionActive();
-  </script>
-</body>
-</html>
+            "Đã khám xong":
