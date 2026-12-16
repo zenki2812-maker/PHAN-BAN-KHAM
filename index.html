@@ -404,6 +404,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .mobile-desk-switchbar label {
@@ -424,7 +425,7 @@
       color: #0f172a;
       background: #f8fafc;
       flex: 1;
-      min-width: 0;
+      min-width: 140px;
     }
 
     .btn-voice-toggle {
@@ -442,6 +443,41 @@
       background: #dcfce7;
       border-color: #86efac;
       color: #166534;
+    }
+
+    .mobile-voice-bar {
+      background: #f8fafc;
+      color: var(--text);
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .mobile-voice-bar select {
+      margin: 0;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      max-width: 210px;
+    }
+
+    .btn-test-chime {
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 7px;
+      border: 1px solid #86efac;
+      background: #f0fdf4;
+      color: #166534;
+      white-space: nowrap;
     }
 
     .mobile-banner {
@@ -838,6 +874,33 @@
         "Bàn 5", "Bàn 6", "Bàn 7", "Bàn 8", "Bàn 9", "Bàn 10"
       ];
 
+      // Danh sách tên giọng nữ tiếng Việt phổ biến để ưu tiên cố định khi máy có sẵn
+      const PREFERRED_FEMALE_VOICE_KEYWORDS = [
+        "hoaimy",
+        "hoài my",
+        "linh",
+        "an",
+        "ngoc",
+        "ngọc",
+        "mai",
+        "thao",
+        "thảo",
+        "huyen",
+        "huyền",
+        "female",
+        "nữ",
+        "nu"
+      ];
+
+      // Từ khóa giọng nam để loại bỏ khi tự chọn giọng nữ
+      const EXCLUDED_MALE_VOICE_KEYWORDS = [
+        "namminh",
+        "nam minh",
+        "minh",
+        "nam",
+        "male"
+      ];
+
       const firebaseConfig = {
         apiKey: "AIzaSyD4mP6Y8x9K2vN7bQ3wR5tY1uI0oP8aZ4",
         authDomain: "phan-ban-kham.firebaseapp.com",
@@ -896,6 +959,9 @@
       let lastScannedCode = "";
       let lastScannedAt = 0;
       let voiceEnabled = localStorage.getItem("phan_ban_kham_voice") === "1";
+      let selectedVoiceURI = localStorage.getItem("phan_ban_kham_voice_uri") || "";
+      let audioCtx = null;
+      let announceTimer = null;
 
       const syncBadgeEl = document.getElementById("sync-status");
       const noticeBoxEl = document.getElementById("firebase-notice");
@@ -919,7 +985,6 @@
           .replace(/"/g, "&quot;");
       }
 
-      // Chuẩn hóa dữ liệu khi nhập tay hoặc quét barcode 1D / QR
       function parseScannedBarcode(rawVal) {
         const cleaned = String(rawVal || "").replace(/[\r\n]+/g, " ").trim();
         if (!cleaned) {
@@ -953,7 +1018,6 @@
         };
       }
 
-      // Lấy tên bệnh nhân thuần túy (nếu có) để đọc loa; trả về "" nếu chỉ là mã barcode hoặc mặc định "Bệnh nhân"
       function extractSpokenPatientName(ticket) {
         if (!ticket) return "";
         if (ticket.patientName && String(ticket.patientName).trim()) {
@@ -963,7 +1027,6 @@
         if (!raw || raw === "Bệnh nhân" || /^Mã\s+/i.test(raw)) {
           return "";
         }
-        // Trường hợp "Nguyễn Văn A (2612160045)" -> tách phần tên phía trước ngoặc
         const withoutCode = raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
         if (!withoutCode || withoutCode === "Bệnh nhân" || /^Mã\s+/i.test(withoutCode)) {
           return "";
@@ -971,26 +1034,115 @@
         return withoutCode;
       }
 
-      function announceCallingTicket(ticket, deskName) {
-        if (!voiceEnabled || !ticket) return;
-        if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      // Phát chuông "ting tong" kiểu sảnh bệnh viện bằng Web Audio API
+      function playTingTongChime(onDone) {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) {
+            if (typeof onDone === "function") onDone();
+            return;
+          }
+          if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => {});
+          }
 
+          const now = audioCtx.currentTime;
+
+          // Nốt 1: "Ting" (cao hơn - khoảng E5 ~ 659.25 Hz)
+          const osc1 = audioCtx.createOscillator();
+          const gain1 = audioCtx.createGain();
+          osc1.type = "sine";
+          osc1.frequency.setValueAtTime(659.25, now);
+          gain1.gain.setValueAtTime(0.001, now);
+          gain1.gain.exponentialRampToValueAtTime(0.28, now + 0.02);
+          gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+          osc1.connect(gain1);
+          gain1.connect(audioCtx.destination);
+          osc1.start(now);
+          osc1.stop(now + 0.36);
+
+          // Nốt 2: "Tong" (trầm hơn - khoảng C5 ~ 523.25 Hz)
+          const osc2 = audioCtx.createOscillator();
+          const gain2 = audioCtx.createGain();
+          osc2.type = "sine";
+          osc2.frequency.setValueAtTime(523.25, now + 0.28);
+          gain2.gain.setValueAtTime(0.001, now + 0.28);
+          gain2.gain.exponentialRampToValueAtTime(0.32, now + 0.30);
+          gain2.gain.exponentialRampToValueAtTime(0.0008, now + 0.78);
+          osc2.connect(gain2);
+          gain2.connect(audioCtx.destination);
+          osc2.start(now + 0.28);
+          osc2.stop(now + 0.80);
+
+          if (typeof onDone === "function") {
+            setTimeout(onDone, 680);
+          }
+        } catch (err) {
+          console.error("Lỗi phát chuông ting tong:", err);
+          if (typeof onDone === "function") onDone();
+        }
+      }
+
+      function getVietnameseVoices() {
+        if (typeof window === "undefined" || !("speechSynthesis" in window) || !window.speechSynthesis.getVoices) {
+          return [];
+        }
+        const all = window.speechSynthesis.getVoices() || [];
+        const vi = all.filter((v) => v.lang && v.lang.toLowerCase().startsWith("vi"));
+        return vi.length ? vi : all;
+      }
+
+      // Chọn cố định giọng nữ phổ biến (ưu tiên giọng đã khóa, sau đó tới tên giọng nữ phổ biến, tránh giọng nam)
+      function resolveFixedFemaleVoice() {
+        const voices = getVietnameseVoices();
+        if (!voices.length) return null;
+
+        if (selectedVoiceURI) {
+          const exact = voices.find((v) => v.voiceURI === selectedVoiceURI || v.name === selectedVoiceURI);
+          if (exact) return exact;
+        }
+
+        const isMale = (v) => {
+          const hay = `${v.name || ""} ${v.voiceURI || ""}`.toLowerCase();
+          return EXCLUDED_MALE_VOICE_KEYWORDS.some((kw) => hay.includes(kw));
+        };
+
+        const femaleScore = (v) => {
+          const hay = `${v.name || ""} ${v.voiceURI || ""}`.toLowerCase();
+          if (isMale(v)) return -100;
+          let score = 0;
+          PREFERRED_FEMALE_VOICE_KEYWORDS.forEach((kw, idx) => {
+            if (hay.includes(kw)) score += (20 - idx);
+          });
+          if (v.lang && v.lang.toLowerCase().includes("vi")) score += 10;
+          return score;
+        };
+
+        const sorted = [...voices].sort((a, b) => femaleScore(b) - femaleScore(a));
+        if (sorted[0] && femaleScore(sorted[0]) > 0) {
+          return sorted[0];
+        }
+
+        const nonMale = voices.find((v) => !isMale(v));
+        return nonMale || voices[0];
+      }
+
+      function speakSentenceOnly(sentence) {
+        if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
         try {
           window.speechSynthesis.cancel();
-          const spokenName = extractSpokenPatientName(ticket);
-          const sentence = spokenName
-            ? `Mời số ${ticket.number}, bệnh nhân ${spokenName}, vào ${deskName} khám.`
-            : `Mời số ${ticket.number} vào ${deskName} khám.`;
-
           const utter = new SpeechSynthesisUtterance(sentence);
           utter.lang = "vi-VN";
-          utter.rate = 0.98;
-          utter.pitch = 1.0;
+          utter.rate = 0.96;
+          // Hơi nâng cao pitch nhẹ để giữ âm sắc nữ dễ nghe trên các máy thiếu giọng chuẩn
+          utter.pitch = 1.12;
 
-          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-          const viVoice = voices.find((v) => v.lang && v.lang.toLowerCase().includes("vi"));
-          if (viVoice) {
-            utter.voice = viVoice;
+          const chosenVoice = resolveFixedFemaleVoice();
+          if (chosenVoice) {
+            utter.voice = chosenVoice;
           }
 
           window.speechSynthesis.speak(utter);
@@ -999,24 +1151,65 @@
         }
       }
 
+      function announceCallingTicket(ticket, deskName) {
+        if (!voiceEnabled || !ticket) return;
+        if (announceTimer) {
+          clearTimeout(announceTimer);
+          announceTimer = null;
+        }
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
+
+        const spokenName = extractSpokenPatientName(ticket);
+        const sentence = spokenName
+          ? `Mời số ${ticket.number}, bệnh nhân ${spokenName}, vào ${deskName} khám.`
+          : `Mời số ${ticket.number} vào ${deskName} khám.`;
+
+        playTingTongChime(() => {
+          announceTimer = setTimeout(() => {
+            speakSentenceOnly(sentence);
+          }, 80);
+        });
+      }
+
       window.toggleVoiceReadout = function () {
         voiceEnabled = !voiceEnabled;
         try {
           localStorage.setItem("phan_ban_kham_voice", voiceEnabled ? "1" : "0");
         } catch (e) {}
 
-        if (!voiceEnabled && typeof window !== "undefined" && "speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-        } else if (voiceEnabled && typeof window !== "undefined" && "speechSynthesis" in window) {
-          try {
+        if (!voiceEnabled) {
+          if (announceTimer) clearTimeout(announceTimer);
+          if (typeof window !== "undefined" && "speechSynthesis" in window) {
             window.speechSynthesis.cancel();
-            const testUtter = new SpeechSynthesisUtterance("Đã bật loa đọc số");
-            testUtter.lang = "vi-VN";
-            window.speechSynthesis.speak(testUtter);
-          } catch (e) {}
+          }
+        } else {
+          playTingTongChime(() => {
+            speakSentenceOnly("Đã bật loa giọng nữ và chuông gọi số");
+          });
         }
 
         renderStationView();
+      };
+
+      window.onChangeFixedVoice = function (voiceKey) {
+        selectedVoiceURI = voiceKey || "";
+        try {
+          localStorage.setItem("phan_ban_kham_voice_uri", selectedVoiceURI);
+        } catch (e) {}
+        if (voiceEnabled) {
+          playTingTongChime(() => {
+            speakSentenceOnly("Đã cố định giọng đọc này");
+          });
+        }
+        renderStationView();
+      };
+
+      window.testChimeAndVoice = function () {
+        playTingTongChime(() => {
+          speakSentenceOnly("Ting tong. Mời số 1 vào Bàn 1 khám.");
+        });
       };
 
       function focusScanInputIfReceptionActive() {
@@ -1662,6 +1855,16 @@
           return `<option value="${escapeHtml(name)}" ${name === selectedStationDesk ? "selected" : ""}>${escapeHtml(name)} (Chờ: ${item.queue.length}${item.active ? "" : " • Tắt"})</option>`;
         }).join("");
 
+        const voices = getVietnameseVoices();
+        const activeFixedVoice = resolveFixedFemaleVoice();
+        const voiceOptionsHtml = voices.length
+          ? voices.map((v) => {
+              const key = v.voiceURI || v.name;
+              const isSelected = activeFixedVoice && (activeFixedVoice.voiceURI === v.voiceURI && activeFixedVoice.name === v.name);
+              return `<option value="${escapeHtml(key)}" ${isSelected ? "selected" : ""}>${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`;
+            }).join("")
+          : `<option value="">Giọng nữ mặc định trình duyệt</option>`;
+
         const queueHtml = d.queue.length
           ? `<ul class="queue-list">${d.queue.map((p, idx) => `
               <li class="queue-item ${p.priority ? "priority-row" : ""}">
@@ -1708,6 +1911,16 @@
               <button type="button" class="btn-voice-toggle ${voiceEnabled ? "on" : ""}" onclick="toggleVoiceReadout()">
                 ${voiceEnabled ? "🔊 Loa: Bật" : "🔇 Loa: Tắt"}
               </button>
+            </div>
+
+            <div class="mobile-voice-bar">
+              <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
+                <span style="font-weight:700;color:#14532d;white-space:nowrap;">Giọng nữ:</span>
+                <select id="fixed-voice-select" onchange="onChangeFixedVoice(this.value)" title="Cố định giọng đọc trên máy">
+                  ${voiceOptionsHtml}
+                </select>
+              </div>
+              <button type="button" class="btn-test-chime" onclick="testChimeAndVoice()">🔔 Thử chuông</button>
             </div>
 
             <div class="mobile-banner">
@@ -2164,10 +2377,21 @@
         renderSummary();
       }
 
-      if (typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.onvoiceschanged !== undefined) {
-        window.speechSynthesis.onvoiceschanged = () => {
-          window.speechSynthesis.getVoices();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        const handleVoicesChanged = () => {
+          const fixed = resolveFixedFemaleVoice();
+          if (fixed && !selectedVoiceURI) {
+            selectedVoiceURI = fixed.voiceURI || fixed.name || "";
+            try {
+              localStorage.setItem("phan_ban_kham_voice_uri", selectedVoiceURI);
+            } catch (e) {}
+          }
+          renderStationView();
         };
+        if (window.speechSynthesis.onvoiceschanged !== undefined) {
+          window.speechSynthesis.onvoiceschanged = handleVoicesChanged;
+        }
+        setTimeout(handleVoicesChanged, 250);
       }
 
       setInterval(() => {
