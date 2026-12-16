@@ -423,6 +423,25 @@
       border: 1px solid #cbd5e1;
       color: #0f172a;
       background: #f8fafc;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .btn-voice-toggle {
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 8px;
+      white-space: nowrap;
+      border: 1px solid #cbd5e1;
+      background: #f1f5f9;
+      color: #475569;
+    }
+
+    .btn-voice-toggle.on {
+      background: #dcfce7;
+      border-color: #86efac;
+      color: #166534;
     }
 
     .mobile-banner {
@@ -876,6 +895,7 @@
       let monthCache = {};
       let lastScannedCode = "";
       let lastScannedAt = 0;
+      let voiceEnabled = localStorage.getItem("phan_ban_kham_voice") === "1";
 
       const syncBadgeEl = document.getElementById("sync-status");
       const noticeBoxEl = document.getElementById("firebase-notice");
@@ -899,6 +919,106 @@
           .replace(/"/g, "&quot;");
       }
 
+      // Chuẩn hóa dữ liệu khi nhập tay hoặc quét barcode 1D / QR
+      function parseScannedBarcode(rawVal) {
+        const cleaned = String(rawVal || "").replace(/[\r\n]+/g, " ").trim();
+        if (!cleaned) {
+          return { displayLabel: "Bệnh nhân", patientName: "", barcode: "" };
+        }
+
+        if (cleaned.includes("|")) {
+          const parts = cleaned.split("|").map((s) => s.trim()).filter(Boolean);
+          const code = parts[0] || cleaned;
+          const possibleName = parts.find((p) => /[A-Za-zÀ-ỹ]{2,}/.test(p) && p !== code) || "";
+          return {
+            displayLabel: possibleName ? `${possibleName} (${code})` : `Mã ${code}`,
+            patientName: possibleName,
+            barcode: code
+          };
+        }
+
+        const isCodeLike = /^[A-Za-z0-9._-]{4,}$/.test(cleaned) && !/\s/.test(cleaned);
+        if (isCodeLike) {
+          return {
+            displayLabel: `Mã ${cleaned}`,
+            patientName: "",
+            barcode: cleaned
+          };
+        }
+
+        return {
+          displayLabel: cleaned,
+          patientName: cleaned,
+          barcode: ""
+        };
+      }
+
+      // Lấy tên bệnh nhân thuần túy (nếu có) để đọc loa; trả về "" nếu chỉ là mã barcode hoặc mặc định "Bệnh nhân"
+      function extractSpokenPatientName(ticket) {
+        if (!ticket) return "";
+        if (ticket.patientName && String(ticket.patientName).trim()) {
+          return String(ticket.patientName).trim();
+        }
+        const raw = String(ticket.name || "").trim();
+        if (!raw || raw === "Bệnh nhân" || /^Mã\s+/i.test(raw)) {
+          return "";
+        }
+        // Trường hợp "Nguyễn Văn A (2612160045)" -> tách phần tên phía trước ngoặc
+        const withoutCode = raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
+        if (!withoutCode || withoutCode === "Bệnh nhân" || /^Mã\s+/i.test(withoutCode)) {
+          return "";
+        }
+        return withoutCode;
+      }
+
+      function announceCallingTicket(ticket, deskName) {
+        if (!voiceEnabled || !ticket) return;
+        if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+        try {
+          window.speechSynthesis.cancel();
+          const spokenName = extractSpokenPatientName(ticket);
+          const sentence = spokenName
+            ? `Mời số ${ticket.number}, bệnh nhân ${spokenName}, vào ${deskName} khám.`
+            : `Mời số ${ticket.number} vào ${deskName} khám.`;
+
+          const utter = new SpeechSynthesisUtterance(sentence);
+          utter.lang = "vi-VN";
+          utter.rate = 0.98;
+          utter.pitch = 1.0;
+
+          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+          const viVoice = voices.find((v) => v.lang && v.lang.toLowerCase().includes("vi"));
+          if (viVoice) {
+            utter.voice = viVoice;
+          }
+
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          console.error("Lỗi đọc loa:", err);
+        }
+      }
+
+      window.toggleVoiceReadout = function () {
+        voiceEnabled = !voiceEnabled;
+        try {
+          localStorage.setItem("phan_ban_kham_voice", voiceEnabled ? "1" : "0");
+        } catch (e) {}
+
+        if (!voiceEnabled && typeof window !== "undefined" && "speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        } else if (voiceEnabled && typeof window !== "undefined" && "speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+            const testUtter = new SpeechSynthesisUtterance("Đã bật loa đọc số");
+            testUtter.lang = "vi-VN";
+            window.speechSynthesis.speak(testUtter);
+          } catch (e) {}
+        }
+
+        renderStationView();
+      };
+
       function focusScanInputIfReceptionActive() {
         const receptionView = document.getElementById("view-reception");
         if (receptionView && receptionView.classList.contains("active") && patientNameInputEl) {
@@ -908,27 +1028,6 @@
             }
           }, 30);
         }
-      }
-
-      function parseScannedBarcode(rawVal) {
-        const cleaned = String(rawVal || "").replace(/[\r\n]+/g, " ").trim();
-        if (!cleaned) return { displayLabel: "Bệnh nhân", barcode: "" };
-
-        if (cleaned.includes("|")) {
-          const parts = cleaned.split("|").map((s) => s.trim()).filter(Boolean);
-          const code = parts[0] || cleaned;
-          const possibleName = parts.find((p) => /[A-Za-zÀ-ỹ]{2,}/.test(p) && p !== code);
-          return {
-            displayLabel: possibleName ? `${possibleName} (${code})` : `Mã ${code}`,
-            barcode: code
-          };
-        }
-
-        const isCodeLike = /^[A-Za-z0-9._-]{4,}$/.test(cleaned) && !/\s/.test(cleaned);
-        return {
-          displayLabel: isCodeLike ? `Mã ${cleaned}` : cleaned,
-          barcode: isCodeLike ? cleaned : ""
-        };
       }
 
       function updateDateDisplay() {
@@ -966,28 +1065,17 @@
 
         DESKS.forEach((name) => {
           const d = raw.desks && raw.desks[name] ? raw.desks[name] : {};
-          const queue = (Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {})).map((x) => ({
+          const mapTicket = (x) => ({
             ...x,
             priority: Boolean(x && x.priority),
+            patientName: x && x.patientName ? String(x.patientName) : "",
             barcode: x && x.barcode ? String(x.barcode) : ""
-          }));
-          const skipped = (Array.isArray(d.skipped) ? d.skipped : Object.values(d.skipped || {})).map((x) => ({
-            ...x,
-            priority: Boolean(x && x.priority),
-            barcode: x && x.barcode ? String(x.barcode) : ""
-          }));
-          const served = (Array.isArray(d.served) ? d.served : Object.values(d.served || {})).map((x) => ({
-            ...x,
-            priority: Boolean(x && x.priority),
-            barcode: x && x.barcode ? String(x.barcode) : ""
-          }));
-          const currentCalling = d.currentCalling
-            ? {
-                ...d.currentCalling,
-                priority: Boolean(d.currentCalling.priority),
-                barcode: d.currentCalling.barcode ? String(d.currentCalling.barcode) : ""
-              }
-            : null;
+          });
+
+          const queue = (Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {})).map(mapTicket);
+          const skipped = (Array.isArray(d.skipped) ? d.skipped : Object.values(d.skipped || {})).map(mapTicket);
+          const served = (Array.isArray(d.served) ? d.served : Object.values(d.served || {})).map(mapTicket);
+          const currentCalling = d.currentCalling ? mapTicket(d.currentCalling) : null;
 
           const maxExistingNum = Math.max(
             0,
@@ -1204,14 +1292,15 @@
         queueArr.splice(insertIdx, 0, ticket);
       }
 
-      function issueTicketToDesk(draftState, deskName, name, type, isPriority = false, extraNote = "", barcode = "") {
+      function issueTicketToDesk(draftState, deskName, displayLabel, type, isPriority = false, extraNote = "", barcode = "", patientName = "") {
         const targetDesk = draftState.desks[deskName];
         if (!targetDesk) return null;
 
         targetDesk.lastNumber = (Number(targetDesk.lastNumber) || 0) + 1;
         const ticket = {
           number: targetDesk.lastNumber,
-          name,
+          name: displayLabel,
+          patientName: patientName || "",
           barcode: barcode || "",
           type,
           priority: Boolean(isPriority),
@@ -1276,7 +1365,16 @@
         const assignedDesk = pickDeskForPatientFrom(next, type, preferredDesk);
         if (!assignedDesk) return;
 
-        const ticket = issueTicketToDesk(next, assignedDesk, parsed.displayLabel, type, isPriority, "", parsed.barcode);
+        const ticket = issueTicketToDesk(
+          next,
+          assignedDesk,
+          parsed.displayLabel,
+          type,
+          isPriority,
+          "",
+          parsed.barcode,
+          parsed.patientName
+        );
         if (!ticket) return;
 
         if (parsed.barcode) {
@@ -1324,7 +1422,16 @@
         if (!moved) return;
 
         const noteText = `Chuyển từ ${fromDeskName} (số cũ #${moved.number})`;
-        const newTicket = issueTicketToDesk(next, targetDeskName, moved.name, moved.type, moved.priority, noteText, moved.barcode || "");
+        const newTicket = issueTicketToDesk(
+          next,
+          targetDeskName,
+          moved.name,
+          moved.type,
+          moved.priority,
+          noteText,
+          moved.barcode || "",
+          moved.patientName || ""
+        );
         commitState(next);
 
         if (newTicket) {
@@ -1377,7 +1484,16 @@
             moving.forEach((item) => {
               const target = pickDeskForPatientFrom(next, "NEW", null);
               if (target) {
-                issueTicketToDesk(next, target, item.name, item.type, item.priority, `Tự động chuyển do tắt ${deskName}`, item.barcode || "");
+                issueTicketToDesk(
+                  next,
+                  target,
+                  item.name,
+                  item.type,
+                  item.priority,
+                  `Tự động chuyển do tắt ${deskName}`,
+                  item.barcode || "",
+                  item.patientName || ""
+                );
               }
             });
             alert(`Đã tắt ${deskName} và tự động chuyển ${moving.length} bệnh nhân đang chờ sang các bàn đang bật.`);
@@ -1405,6 +1521,7 @@
         nextPatient.calledAt = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
         desk.currentCalling = nextPatient;
         commitState(next);
+        announceCallingTicket(nextPatient, deskName);
       };
 
       window.recallPatientAtDesk = function (deskName) {
@@ -1417,6 +1534,7 @@
             recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
           };
           commitState(next);
+          announceCallingTicket(desk.currentCalling, deskName);
           return;
         }
 
@@ -1442,11 +1560,12 @@
           const nextPatient = desk.queue.shift();
           nextPatient.calledAt = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
           desk.currentCalling = nextPatient;
+          commitState(next);
+          announceCallingTicket(nextPatient, deskName);
         } else {
           desk.currentCalling = null;
+          commitState(next);
         }
-
-        commitState(next);
       };
 
       window.recallSkippedPatient = function (deskName, skippedIndex) {
@@ -1470,14 +1589,16 @@
             }
             desk.queue.splice(insertIdx, 0, itemToQueue);
           }
+          commitState(next);
         } else {
-          desk.currentCalling = {
+          const callingNow = {
             ...recalled,
             calledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
           };
+          desk.currentCalling = callingNow;
+          commitState(next);
+          announceCallingTicket(callingNow, deskName);
         }
-
-        commitState(next);
       };
 
       window.onChangeMobileDesk = function (deskName) {
@@ -1584,6 +1705,9 @@
               <select id="mobile-desk-select" onchange="onChangeMobileDesk(this.value)">
                 ${deskOptionsHtml}
               </select>
+              <button type="button" class="btn-voice-toggle ${voiceEnabled ? "on" : ""}" onclick="toggleVoiceReadout()">
+                ${voiceEnabled ? "🔊 Loa: Bật" : "🔇 Loa: Tắt"}
+              </button>
             </div>
 
             <div class="mobile-banner">
@@ -2038,6 +2162,12 @@
         renderReceptionDesks();
         renderStationView();
         renderSummary();
+      }
+
+      if (typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.onvoiceschanged !== undefined) {
+        window.speechSynthesis.onvoiceschanged = () => {
+          window.speechSynthesis.getVoices();
+        };
       }
 
       setInterval(() => {
