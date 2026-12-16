@@ -15,6 +15,10 @@
       --card: #ffffff;
       --primary: #0f766e;
       --primary-dark: #115e59;
+      --clinic-red: #b91c1c;
+      --clinic-red-dark: #991b1b;
+      --clinic-dark-panel: #14171f;
+      --clinic-card-panel: #1e222d;
       --accent: #2563eb;
       --danger: #dc2626;
       --warning: #d97706;
@@ -205,6 +209,11 @@
       margin-bottom: 14px;
     }
 
+    .checkbox-row.scan-opt {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+
     .checkbox-row input[type="checkbox"] {
       width: 18px;
       height: 18px;
@@ -213,12 +222,21 @@
       cursor: pointer;
     }
 
+    .checkbox-row.scan-opt input[type="checkbox"] {
+      accent-color: var(--primary);
+    }
+
     .checkbox-row label {
       margin: 0;
       color: #991b1b;
       font-weight: 700;
       font-size: 13px;
       cursor: pointer;
+    }
+
+    .checkbox-row.scan-opt label {
+      color: var(--text);
+      font-weight: 600;
     }
 
     .filter-inline {
@@ -248,7 +266,7 @@
     }
 
     button:disabled {
-      opacity: 0.55;
+      opacity: 0.45;
       cursor: not-allowed;
     }
 
@@ -367,61 +385,217 @@
       line-height: 1.5;
     }
 
-    .desk-selector {
+    /* GIAO DIỆN 2. BÀN KHÁM TỐI ƯU ĐIỆN THOẠI THEO MÀU LOGO BỆNH VIỆN (ĐỎ ĐÔ - TRẮNG - XANH NGỌC) */
+    .mobile-station-shell {
+      max-width: 460px;
+      margin: 0 auto;
+      background: var(--clinic-dark-panel);
+      color: #ffffff;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.24);
+      border: 1px solid #272c3a;
+    }
+
+    .mobile-desk-switchbar {
+      background: #ffffff;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
-      margin-bottom: 18px;
     }
 
-    .desk-pill {
-      padding: 8px 14px;
-      border-radius: 999px;
-      background: #fff;
-      border: 1px solid var(--border);
-      font-size: 13px;
+    .mobile-desk-switchbar label {
+      margin: 0;
+      font-size: 12px;
       font-weight: 700;
-      color: var(--text);
+      color: var(--clinic-red-dark);
+      white-space: nowrap;
     }
 
-    .desk-pill.active {
-      background: var(--accent);
-      color: #fff;
-      border-color: var(--accent);
+    .mobile-desk-switchbar select {
+      margin: 0;
+      padding: 7px 10px;
+      font-size: 14px;
+      font-weight: 700;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      background: #f8fafc;
     }
 
-    .station-panel {
+    .mobile-banner {
+      background: linear-gradient(135deg, var(--clinic-red-dark) 0%, var(--clinic-red) 100%);
+      padding: 16px 18px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .mobile-banner-title {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+
+    .mobile-banner-sub {
+      margin-top: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    .mobile-conn-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      white-space: nowrap;
+    }
+
+    .mobile-conn-pill.ok {
+      background: rgba(22, 163, 74, 0.28);
+      border: 1px solid rgba(134, 239, 172, 0.6);
+    }
+
+    .mobile-main-box {
+      margin: 14px;
+      background: var(--clinic-card-panel);
+      border: 1px solid #2d3343;
+      border-radius: 16px;
+      padding: 20px 14px 18px;
+      text-align: center;
+    }
+
+    .mobile-calling-label {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #fca5a5;
+      text-transform: uppercase;
+    }
+
+    .mobile-calling-number {
+      font-size: 84px;
+      font-weight: 900;
+      line-height: 1;
+      color: #ffffff;
+      margin: 10px 0 6px;
+    }
+
+    .mobile-calling-patient {
+      font-size: 15px;
+      font-weight: 700;
+      color: #e2e8f0;
+      min-height: 22px;
+      margin-bottom: 14px;
+    }
+
+    .mobile-stats-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid #2d3343;
+    }
+
+    .mobile-stat-item {
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+
+    .mobile-stat-item strong {
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .mobile-action-area {
+      padding: 0 14px 16px;
+    }
+
+    .btn-mobile-call-next {
+      width: 100%;
+      padding: 20px 16px;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: #ffffff;
+      background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+      border: 1px solid #f87171;
+      border-radius: 14px;
+      box-shadow: 0 6px 16px rgba(153, 27, 27, 0.45);
+      text-transform: uppercase;
+    }
+
+    .btn-mobile-call-next:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+
+    .mobile-secondary-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 20px;
-      align-items: start;
+      gap: 10px;
+      margin-top: 12px;
     }
 
-    @media (max-width: 800px) {
-      .station-panel { grid-template-columns: 1fr; }
-    }
-
-    .calling-big {
-      text-align: center;
-      padding: 24px 16px;
-      background: #eff6ff;
+    .btn-mobile-sub {
+      padding: 16px 10px;
+      font-size: 16px;
+      font-weight: 800;
       border-radius: 12px;
-      border: 1px solid #bfdbfe;
-      margin-bottom: 16px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
     }
 
-    .calling-big .num {
-      font-size: 56px;
-      font-weight: 900;
-      color: var(--accent);
-      line-height: 1.1;
+    .btn-mobile-recall {
+      background: #0f766e;
+      color: #ffffff;
+      border: 1px solid #2dd4bf;
+    }
+
+    .btn-mobile-skip {
+      background: #4b4340;
+      color: #f8fafc;
+      border: 1px solid #78716c;
+    }
+
+    .mobile-lists-wrap {
+      background: #ffffff;
+      color: var(--text);
+      padding: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .mobile-subcard {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: #ffffff;
+      margin-bottom: 12px;
+    }
+
+    .mobile-subcard:last-child {
+      margin-bottom: 0;
+    }
+
+    .mobile-subcard h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      color: #0f172a;
     }
 
     .queue-list {
       list-style: none;
       padding: 0;
       margin: 0;
-      max-height: 360px;
+      max-height: 280px;
       overflow-y: auto;
     }
 
@@ -429,14 +603,14 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
+      gap: 8px;
+      padding: 9px 8px;
       border-bottom: 1px solid var(--border);
-      font-size: 14px;
+      font-size: 13px;
     }
 
     .queue-item.priority-row {
-      background: #fff7ed;
+      background: #fef2f2;
     }
 
     .queue-item:last-child { border-bottom: none; }
@@ -444,7 +618,7 @@
     .queue-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-shrink: 0;
     }
 
@@ -490,8 +664,8 @@
     .empty {
       text-align: center;
       color: var(--muted);
-      padding: 20px;
-      font-size: 14px;
+      padding: 16px;
+      font-size: 13px;
     }
 
     .notice-box {
@@ -529,10 +703,10 @@
     <section id="view-reception" class="view active">
       <div class="grid-2">
         <div class="card">
-          <h2>Cấp số bệnh nhân</h2>
+          <h2>Cấp số / Quét barcode</h2>
           <form id="issue-form">
-            <label for="patient-name">Tên bệnh nhân (không bắt buộc)</label>
-            <input type="text" id="patient-name" placeholder="VD: Nguyễn Văn A" />
+            <label for="patient-name">Quét mã vạch (Barcode) hoặc nhập tên bệnh nhân</label>
+            <input type="text" id="patient-name" placeholder="Bắn barcode hoặc gõ tên (VD: Nguyễn Văn A)" autocomplete="off" />
 
             <label for="patient-type">Loại bệnh nhân</label>
             <select id="patient-type">
@@ -548,6 +722,11 @@
             <div class="checkbox-row">
               <input type="checkbox" id="patient-priority" />
               <label for="patient-priority">Bệnh nhân ưu tiên (đẩy lên trước lượt chờ thường)</label>
+            </div>
+
+            <div class="checkbox-row scan-opt">
+              <input type="checkbox" id="auto-issue-on-scan" checked />
+              <label for="auto-issue-on-scan">Tự động cấp số khi quét barcode (nhấn Enter)</label>
             </div>
 
             <button type="submit" class="btn-primary">+ Cấp số ngay</button>
@@ -573,12 +752,7 @@
 
     <!-- VIEW 2: BÀN KHÁM -->
     <section id="view-station" class="view">
-      <div class="card" style="margin-bottom:16px;">
-        <label>Chọn bàn khám đang trực (11 bàn: Bàn 1 – 10 &amp; Bàn 4A)</label>
-        <div id="desk-selector" class="desk-selector"></div>
-      </div>
-
-      <div id="station-content" class="station-panel"></div>
+      <div id="station-content"></div>
     </section>
 
     <!-- VIEW 3: TỔNG KẾT -->
@@ -697,7 +871,10 @@
     let dbRoot = null;
     let dbRef = null;
     let useFirebase = false;
+    let isFirebaseConnected = false;
     let monthCache = {};
+    let lastScannedCode = "";
+    let lastScannedAt = 0;
 
     const syncBadgeEl = document.getElementById("sync-status");
     const noticeBoxEl = document.getElementById("firebase-notice");
@@ -707,9 +884,43 @@
     const dayFilterWrapEl = document.getElementById("day-filter-wrap");
     const monthFilterWrapEl = document.getElementById("month-filter-wrap");
     const monthHistoryNoteEl = document.getElementById("month-history-note");
+    const patientNameInputEl = document.getElementById("patient-name");
+    const autoIssueOnScanEl = document.getElementById("auto-issue-on-scan");
 
     summaryDatePickerEl.value = activeDateKey;
     summaryMonthPickerEl.value = getCurrentMonthKey();
+
+    function focusScanInputIfReceptionActive() {
+      const receptionView = document.getElementById("view-reception");
+      if (receptionView && receptionView.classList.contains("active") && patientNameInputEl) {
+        setTimeout(() => {
+          if (document.activeElement !== patientNameInputEl) {
+            patientNameInputEl.focus();
+          }
+        }, 30);
+      }
+    }
+
+    function parseScannedBarcode(rawVal) {
+      const cleaned = String(rawVal || "").replace(/[\r\n]+/g, " ").trim();
+      if (!cleaned) return { displayLabel: "Bệnh nhân", barcode: "" };
+
+      if (cleaned.includes("|")) {
+        const parts = cleaned.split("|").map((s) => s.trim()).filter(Boolean);
+        const code = parts[0] || cleaned;
+        const possibleName = parts.find((p) => /[A-Za-zÀ-ỹ]{2,}/.test(p) && p !== code);
+        return {
+          displayLabel: possibleName ? `${possibleName} (${code})` : `Mã ${code}`,
+          barcode: code
+        };
+      }
+
+      const isCodeLike = /^[A-Za-z0-9._-]{4,}$/.test(cleaned) && !/\s/.test(cleaned);
+      return {
+        displayLabel: isCodeLike ? `Mã ${cleaned}` : cleaned,
+        barcode: isCodeLike ? cleaned : ""
+      };
+    }
 
     function updateDateDisplay() {
       const formatted = formatDateVNFromKey(activeDateKey);
@@ -748,18 +959,25 @@
         const d = raw.desks && raw.desks[name] ? raw.desks[name] : {};
         const queue = (Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {})).map((x) => ({
           ...x,
-          priority: Boolean(x && x.priority)
+          priority: Boolean(x && x.priority),
+          barcode: x && x.barcode ? String(x.barcode) : ""
         }));
         const skipped = (Array.isArray(d.skipped) ? d.skipped : Object.values(d.skipped || {})).map((x) => ({
           ...x,
-          priority: Boolean(x && x.priority)
+          priority: Boolean(x && x.priority),
+          barcode: x && x.barcode ? String(x.barcode) : ""
         }));
         const served = (Array.isArray(d.served) ? d.served : Object.values(d.served || {})).map((x) => ({
           ...x,
-          priority: Boolean(x && x.priority)
+          priority: Boolean(x && x.priority),
+          barcode: x && x.barcode ? String(x.barcode) : ""
         }));
         const currentCalling = d.currentCalling
-          ? { ...d.currentCalling, priority: Boolean(d.currentCalling.priority) }
+          ? {
+              ...d.currentCalling,
+              priority: Boolean(d.currentCalling.priority),
+              barcode: d.currentCalling.barcode ? String(d.currentCalling.barcode) : ""
+            }
           : null;
 
         const maxExistingNum = Math.max(
@@ -787,6 +1005,7 @@
     function setSyncBadge(status, text) {
       syncBadgeEl.className = `sync-badge ${status}`;
       syncBadgeEl.textContent = text;
+      renderStationView();
     }
 
     function localStorageKey(dateKey = activeDateKey) {
@@ -839,6 +1058,7 @@
         renderAll();
       }, (err) => {
         console.error(err);
+        isFirebaseConnected = false;
         setSyncBadge("err", "Lỗi quyền Firebase");
         state = loadLocal(dateKey);
         renderAll();
@@ -854,6 +1074,7 @@
 
       if (!isConfigured || typeof firebase === "undefined") {
         useFirebase = false;
+        isFirebaseConnected = false;
         state = loadLocal(activeDateKey);
         setSyncBadge("warn", "Chạy nội bộ (chưa cấu hình Firebase)");
         noticeBoxEl.style.display = "block";
@@ -873,8 +1094,10 @@
 
         db.ref(".info/connected").on("value", (snap) => {
           if (snap.val() === true) {
+            isFirebaseConnected = true;
             setSyncBadge("ok", "Đã đồng bộ Firebase");
           } else {
+            isFirebaseConnected = false;
             setSyncBadge("warn", "Mất kết nối mạng / Đang thử lại...");
           }
         });
@@ -883,6 +1106,7 @@
       } catch (err) {
         console.error(err);
         useFirebase = false;
+        isFirebaseConnected = false;
         state = loadLocal(activeDateKey);
         setSyncBadge("err", "Lỗi khởi tạo Firebase");
         renderAll();
@@ -917,6 +1141,7 @@
       if (useFirebase && dbRef) {
         dbRef.set(state).catch((err) => {
           console.error(err);
+          isFirebaseConnected = false;
           setSyncBadge("err", "Không ghi được lên Firebase");
         });
       }
@@ -930,6 +1155,9 @@
         btn.classList.add("active");
         document.getElementById(`view-${btn.dataset.view}`).classList.add("active");
         renderAll();
+        if (btn.dataset.view === "reception") {
+          focusScanInputIfReceptionActive();
+        }
       });
     });
 
@@ -953,7 +1181,6 @@
       return DESKS.filter((name) => state.desks[name] && state.desks[name].active);
     }
 
-    // Chèn bệnh nhân ưu tiên sau các bệnh nhân ưu tiên hiện có (trước BN thường)
     function insertIntoQueueByPriority(queueArr, ticket) {
       if (!ticket.priority) {
         queueArr.push(ticket);
@@ -966,7 +1193,7 @@
       queueArr.splice(insertIdx, 0, ticket);
     }
 
-    function issueTicketToDesk(draftState, deskName, name, type, isPriority = false, extraNote = "") {
+    function issueTicketToDesk(draftState, deskName, name, type, isPriority = false, extraNote = "", barcode = "") {
       const targetDesk = draftState.desks[deskName];
       if (!targetDesk) return null;
 
@@ -974,6 +1201,7 @@
       const ticket = {
         number: targetDesk.lastNumber,
         name,
+        barcode: barcode || "",
         type,
         priority: Boolean(isPriority),
         desk: deskName,
@@ -984,8 +1212,7 @@
       return ticket;
     }
 
-    document.getElementById("issue-form").addEventListener("submit", (e) => {
-      e.preventDefault();
+    function submitPatientTicket() {
       switchToRealTimeDayIfChanged();
 
       const activeDesks = getActiveDesks();
@@ -994,8 +1221,15 @@
         return;
       }
 
-      const nameInput = document.getElementById("patient-name");
-      const name = nameInput.value.trim() || "Bệnh nhân";
+      const parsed = parseScannedBarcode(patientNameInputEl.value);
+      const nowMs = Date.now();
+
+      if (parsed.barcode && parsed.barcode === lastScannedCode && (nowMs - lastScannedAt) < 1500) {
+        patientNameInputEl.value = "";
+        focusScanInputIfReceptionActive();
+        return;
+      }
+
       const type = patientTypeEl.value;
       const preferredDesk = preferredDeskEl.value;
       const isPriority = Boolean(patientPriorityEl.checked);
@@ -1004,8 +1238,13 @@
       const assignedDesk = pickDeskForPatientFrom(next, type, preferredDesk);
       if (!assignedDesk) return;
 
-      const ticket = issueTicketToDesk(next, assignedDesk, name, type, isPriority);
+      const ticket = issueTicketToDesk(next, assignedDesk, parsed.displayLabel, type, isPriority, "", parsed.barcode);
       if (!ticket) return;
+
+      if (parsed.barcode) {
+        lastScannedCode = parsed.barcode;
+        lastScannedAt = nowMs;
+      }
 
       commitState(next);
 
@@ -1016,9 +1255,21 @@
       document.getElementById("ticket-info").textContent =
         `${ticket.name} • ${ticket.type === "NEW" ? "Bệnh nhân mới" : "Khám lại"}${ticket.priority ? " • Ưu tiên" : ""} • Lúc ${ticket.createdAt}`;
 
-      nameInput.value = "";
+      patientNameInputEl.value = "";
       patientPriorityEl.checked = false;
-      nameInput.focus();
+      focusScanInputIfReceptionActive();
+    }
+
+    document.getElementById("issue-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitPatientTicket();
+    });
+
+    patientNameInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && autoIssueOnScanEl && autoIssueOnScanEl.checked) {
+        e.preventDefault();
+        submitPatientTicket();
+      }
     });
 
     function pickDeskForPatientFrom(draftState, type, preferredDesk) {
@@ -1062,7 +1313,7 @@
       if (!moved) return;
 
       const noteText = `Chuyển từ ${fromDeskName} (số cũ #${moved.number})`;
-      const newTicket = issueTicketToDesk(next, targetDeskName, moved.name, moved.type, moved.priority, noteText);
+      const newTicket = issueTicketToDesk(next, targetDeskName, moved.name, moved.type, moved.priority, noteText, moved.barcode || "");
       commitState(next);
 
       if (newTicket) {
@@ -1115,7 +1366,7 @@
           moving.forEach((item) => {
             const target = pickDeskForPatientFrom(next, "NEW", null);
             if (target) {
-              issueTicketToDesk(next, target, item.name, item.type, item.priority, `Tự động chuyển do tắt ${deskName}`);
+              issueTicketToDesk(next, target, item.name, item.type, item.priority, `Tự động chuyển do tắt ${deskName}`, item.barcode || "");
             }
           });
           alert(`Đã tắt ${deskName} và tự động chuyển ${moving.length} bệnh nhân đang chờ sang các bàn đang bật.`);
@@ -1145,7 +1396,25 @@
       commitState(next);
     }
 
-    // Bỏ qua số đang gọi nếu không thấy bệnh nhân -> đưa sang danh sách chờ gọi lại và tự gọi người tiếp theo nếu có
+    // Nút GỌI LẠI: cập nhật giờ gọi lại cho số đang mời, hoặc gọi lại số đầu tiên trong danh sách qua lượt nếu đang trống
+    function recallPatientAtDesk(deskName) {
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
+
+      if (desk.currentCalling) {
+        desk.currentCalling = {
+          ...desk.currentCalling,
+          recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+        };
+        commitState(next);
+        return;
+      }
+
+      if (desk.skipped && desk.skipped.length > 0) {
+        recallSkippedPatient(deskName, 0);
+      }
+    }
+
     function skipCurrentPatient(deskName) {
       const next = normalizeState(state, activeDateKey);
       const desk = next.desks[deskName];
@@ -1170,7 +1439,6 @@
       commitState(next);
     }
 
-    // Gọi lại bệnh nhân từ danh sách đã bỏ qua (đưa lên gọi ngay hoặc chuyển vào đầu lượt chờ)
     function recallSkippedPatient(deskName, skippedIndex) {
       const next = normalizeState(state, activeDateKey);
       const desk = next.desks[deskName];
@@ -1179,7 +1447,6 @@
       const [recalled] = desk.skipped.splice(skippedIndex, 1);
 
       if (desk.currentCalling) {
-        // Nếu đang có người khám thì đưa người quay lại lên đầu hàng chờ (sau BN ưu tiên khác)
         const itemToQueue = {
           ...recalled,
           recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
@@ -1200,19 +1467,6 @@
         };
       }
 
-      commitState(next);
-    }
-
-    function finishCurrentPatient(deskName) {
-      const next = normalizeState(state, activeDateKey);
-      const desk = next.desks[deskName];
-      if (!desk.currentCalling) return;
-
-      desk.served.push({
-        ...desk.currentCalling,
-        finishedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-      });
-      desk.currentCalling = null;
       commitState(next);
     }
 
@@ -1238,7 +1492,7 @@
           </div>
           <div class="current-num">${d.currentCalling ? "#" + d.currentCalling.number : "--"}</div>
           <div class="meta">
-            Chờ: <strong>${d.queue.length}</strong>${prioWaiting ? ` (${prioWaiting} ưu tiên)` : ""} • Bỏ qua: <strong>${d.skipped.length}</strong><br/>
+            Chờ: <strong>${d.queue.length}</strong>${prioWaiting ? ` (${prioWaiting} ưu tiên)` : ""} • Qua lượt: <strong>${d.skipped.length}</strong><br/>
             Đã khám: <strong>${d.served.length}</strong> • Số cấp: <strong>${d.lastNumber}</strong>
           </div>
           <div style="margin-top:10px;">
@@ -1252,24 +1506,21 @@
     }
 
     function renderStationView() {
-      const selector = document.getElementById("desk-selector");
-      selector.innerHTML = "";
-
-      DESKS.forEach((name) => {
-        const d = state.desks[name];
-        const btn = document.createElement("button");
-        btn.className = `desk-pill ${name === selectedStationDesk ? "active" : ""}`;
-        btn.textContent = `${name} (${d.queue.length})${d.skipped.length ? ` • Bỏ qua:${d.skipped.length}` : ""}${d.active ? "" : " • Tắt"}`;
-        btn.onclick = () => {
-          selectedStationDesk = name;
-          renderStationView();
-        };
-        selector.appendChild(btn);
-      });
+      const panel = document.getElementById("station-content");
+      if (!panel) return;
 
       const d = state.desks[selectedStationDesk];
-      const panel = document.getElementById("station-content");
       const cur = d.currentCalling;
+      const waitingCount = d.queue.length;
+      const servedCount = d.served.length;
+      const skippedCount = d.skipped.length;
+      const canRecall = Boolean(cur) || skippedCount > 0;
+      const canSkip = Boolean(cur);
+
+      const deskOptionsHtml = DESKS.map((name) => {
+        const item = state.desks[name];
+        return `<option value="${escapeHtml(name)}" ${name === selectedStationDesk ? "selected" : ""}>${escapeHtml(name)} (Chờ: ${item.queue.length}${item.active ? "" : " • Tắt"})</option>`;
+      }).join("");
 
       const queueHtml = d.queue.length
         ? `<ul class="queue-list">${d.queue.map((p, idx) => `
@@ -1277,15 +1528,14 @@
               <div>
                 <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
                 ${renderPatientBadges(p)}
-                <div class="meta">Cấp lúc ${p.createdAt}${p.note ? ` • ${escapeHtml(p.note)}` : ""}</div>
+                <div class="meta">Cấp ${p.createdAt}${p.note ? ` • ${escapeHtml(p.note)}` : ""}</div>
               </div>
               <div class="queue-actions">
                 <button type="button" class="btn-sm btn-outline" onclick="promptMovePatient('${selectedStationDesk}', ${idx})">🔐 Đổi bàn</button>
-                <span class="meta">#${idx + 1}</span>
               </div>
             </li>
           `).join("")}</ul>`
-        : `<div class="empty">Không có bệnh nhân nào đang chờ tại ${selectedStationDesk}.</div>`;
+        : `<div class="empty">Không có bệnh nhân nào đang chờ.</div>`;
 
       const skippedHtml = d.skipped.length
         ? `<ul class="queue-list">${d.skipped.map((p, idx) => `
@@ -1293,56 +1543,85 @@
               <div>
                 <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
                 ${renderPatientBadges(p)}
-                <div class="meta">Vắng lúc ${p.skippedAt || "--:--"} (bỏ qua ${p.skipCount || 1} lần)</div>
+                <div class="meta">Qua lượt lúc ${p.skippedAt || "--:--"}</div>
               </div>
               <div class="queue-actions">
                 <button type="button" class="btn-sm btn-warning-outline" onclick="recallSkippedPatient('${selectedStationDesk}', ${idx})">Gọi lại</button>
               </div>
             </li>
           `).join("")}</ul>`
-        : `<div class="empty">Chưa có số nào bị bỏ qua.</div>`;
+        : `<div class="empty">Chưa có số qua lượt.</div>`;
+
+      const callingSubText = cur
+        ? `${escapeHtml(cur.name)} ${renderPatientBadges(cur)}${cur.recalledAt ? ` • Gọi lại ${cur.recalledAt}` : ""}`
+        : (d.active ? "Chưa gọi số" : "Bàn đang tắt");
+
+      const connText = isFirebaseConnected ? "Đang kết nối" : "Đang đồng bộ";
 
       panel.innerHTML = `
-        <div class="card">
-          <div class="desk-header">
-            <h2>${selectedStationDesk} <span class="meta" style="font-weight:500;">(Đã cấp: ${d.lastNumber} số)</span></h2>
-            <span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span>
+        <div class="mobile-station-shell">
+          <div class="mobile-desk-switchbar">
+            <label for="mobile-desk-select">BÀN TRỰC:</label>
+            <select id="mobile-desk-select" onchange="onChangeMobileDesk(this.value)">
+              ${deskOptionsHtml}
+            </select>
           </div>
 
-          <div class="calling-big">
-            <div class="meta">ĐANG MỜI VÀO KHÁM</div>
-            <div class="num">${cur ? "#" + cur.number : "--"}</div>
-            <div style="font-size:16px;font-weight:700;margin-top:4px;">
-              ${cur ? `${escapeHtml(cur.name)} ${renderPatientBadges(cur)}` : "Chưa gọi số"}
+          <div class="mobile-banner">
+            <div>
+              <div class="mobile-banner-title">${escapeHtml(selectedStationDesk.toUpperCase())}</div>
+              <div class="mobile-banner-sub">Khoa Răng • ${formatDateVNFromKey(activeDateKey)}</div>
             </div>
-            ${cur ? `<div class="meta" style="margin-top:4px;">Gọi lúc ${cur.calledAt || cur.createdAt}</div>` : ""}
+            <span class="mobile-conn-pill ${isFirebaseConnected ? "ok" : ""}">${connText}</span>
           </div>
 
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button class="btn-primary" style="flex:1;min-width:160px;" ${!d.queue.length ? "disabled" : ""} onclick="callNextPatient('${selectedStationDesk}')">
-              Gọi số tiếp theo (${d.queue.length})
-            </button>
-            <button class="btn-warning-outline" style="padding:11px 14px;" ${!cur ? "disabled" : ""} onclick="skipCurrentPatient('${selectedStationDesk}')">
-              Bỏ qua (Chờ lại)
-            </button>
-            <button class="btn-outline" style="padding:11px 14px;" ${!cur ? "disabled" : ""} onclick="finishCurrentPatient('${selectedStationDesk}')">
-              Hoàn tất lượt
-            </button>
-          </div>
-        </div>
+          <div class="mobile-main-box">
+            <div class="mobile-calling-label">ĐANG KHÁM SỐ</div>
+            <div class="mobile-calling-number">${cur ? cur.number : "--"}</div>
+            <div class="mobile-calling-patient">${callingSubText}</div>
 
-        <div style="display:flex;flex-direction:column;gap:18px;">
-          <div class="card">
-            <h3>Danh sách chờ tại ${selectedStationDesk} (${d.queue.length})</h3>
-            ${queueHtml}
+            <div class="mobile-stats-strip">
+              <div class="mobile-stat-item">Đang chờ <strong>${waitingCount}</strong></div>
+              <div class="mobile-stat-item">Đã khám <strong>${servedCount}</strong></div>
+              <div class="mobile-stat-item">Qua lượt <strong>${skippedCount}</strong></div>
+            </div>
           </div>
 
-          <div class="card">
-            <h3>Số đã bỏ qua / Chờ gọi lại (${d.skipped.length})</h3>
-            ${skippedHtml}
+          <div class="mobile-action-area">
+            <button type="button" class="btn-mobile-call-next" ${!waitingCount ? "disabled" : ""} onclick="callNextPatient('${selectedStationDesk}')">
+              GỌI TIẾP
+            </button>
+
+            <div class="mobile-secondary-grid">
+              <button type="button" class="btn-mobile-sub btn-mobile-recall" ${!canRecall ? "disabled" : ""} onclick="recallPatientAtDesk('${selectedStationDesk}')">
+                GỌI LẠI
+              </button>
+              <button type="button" class="btn-mobile-sub btn-mobile-skip" ${!canSkip ? "disabled" : ""} onclick="skipCurrentPatient('${selectedStationDesk}')">
+                QUA LƯỢT
+              </button>
+            </div>
+          </div>
+
+          <div class="mobile-lists-wrap">
+            <div class="mobile-subcard">
+              <h3>Danh sách chờ (${waitingCount})</h3>
+              ${queueHtml}
+            </div>
+
+            <div class="mobile-subcard">
+              <h3>Đã qua lượt / Chờ gọi lại (${skippedCount})</h3>
+              ${skippedHtml}
+            </div>
           </div>
         </div>
       `;
+    }
+
+    function onChangeMobileDesk(deskName) {
+      if (state.desks[deskName]) {
+        selectedStationDesk = deskName;
+        renderStationView();
+      }
     }
 
     function getDayStats(dayState) {
@@ -1472,7 +1751,7 @@
           <td><strong>${d.prioCount}</strong></td>
           <td>${d.newCount} mới / ${d.returnCount} lại</td>
           <td>${d.servedCount}</td>
-          <td>${d.waitingCount} chờ / ${d.skippedCount} bỏ qua</td>
+          <td>${d.waitingCount} chờ / ${d.skippedCount} qua lượt</td>
         `;
         tbody.appendChild(tr);
       });
@@ -1641,7 +1920,7 @@
             "Bệnh nhân mới": s.newAll,
             "Khám lại": s.returnAll,
             "Đã khám xong": s.servedAll,
-            "Đang chờ / Bỏ qua": s.waitingAndSkippedAll
+            "Đang chờ / Qua lượt": s.waitingAndSkippedAll
           });
 
           DESKS.forEach((name) => {
@@ -1665,7 +1944,7 @@
             "Bệnh nhân mới": a.newP,
             "Khám lại": a.returnP,
             "Đã khám xong": a.served,
-            "Đang chờ / Bỏ qua": a.waitSkip
+            "Đang chờ / Qua lượt": a.waitSkip
           });
         });
 
@@ -1696,7 +1975,7 @@
           ...d.served.map((x) => ({ ...x, status: "Đã khám" })),
           ...(d.currentCalling ? [{ ...d.currentCalling, status: "Đang khám" }] : []),
           ...d.queue.map((x) => ({ ...x, status: "Đang chờ" })),
-          ...d.skipped.map((x) => ({ ...x, status: "Đã bỏ qua (chờ lại)" }))
+          ...d.skipped.map((x) => ({ ...x, status: "Đã qua lượt" }))
         ].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
 
         allItems.forEach((item) => {
@@ -1704,13 +1983,14 @@
             "Ngày": formatDateVNFromKey(dKey),
             "Bàn khám": name,
             "Số thứ tự bàn": item.number,
-            "Tên bệnh nhân": item.name,
+            "Mã barcode": item.barcode || "",
+            "Tên / Mã hiển thị": item.name,
             "Ưu tiên": item.priority ? "Có" : "Không",
             "Loại bệnh nhân": item.type === "NEW" ? "Bệnh nhân mới" : "Khám lại",
             "Trạng thái": item.status,
             "Giờ cấp số": item.createdAt || "",
             "Giờ gọi": item.calledAt || "",
-            "Giờ bỏ qua": item.skippedAt || "",
+            "Giờ qua lượt": item.skippedAt || "",
             "Giờ hoàn tất": item.finishedAt || "",
             "Ghi chú": item.note || ""
           });
@@ -1766,6 +2046,7 @@
 
     updateDateDisplay();
     initFirebase();
+    focusScanInputIfReceptionActive();
   </script>
 </body>
 </html>
