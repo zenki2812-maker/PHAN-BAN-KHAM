@@ -680,14 +680,6 @@
       background: #3b2f63;
     }
 
-    .mobile-mode-hint {
-      margin-top: 8px;
-      font-size: 12px;
-      color: #cbd5e1;
-      text-align: center;
-      line-height: 1.45;
-    }
-
     .mobile-lists-wrap {
       background: #ffffff;
       color: var(--text);
@@ -834,7 +826,7 @@
           <h2>Cấp số / Quét barcode</h2>
           <form id="issue-form">
             <label for="patient-name">Quét mã vạch (Barcode) hoặc nhập tên bệnh nhân</label>
-            <input type="text" id="patient-name" placeholder="Bắn barcode mới hoặc quét lại mã đi làm XN..." autocomplete="off" />
+            <input type="text" id="patient-name" placeholder="Quét barcode..." autocomplete="off" />
 
             <label for="patient-type">Loại bệnh nhân</label>
             <select id="patient-type">
@@ -1387,7 +1379,6 @@
         return base;
       }
 
-      // Kiểm tra xem bàn có đang ở giai đoạn nhường BN mới do PTTT bật quá 20 phút hay không
       function isDeskCurrentlyYieldingNewPatients(deskObj, nowMs = Date.now()) {
         if (!deskObj || !deskObj.active || !deskObj.pttt) return false;
         const startedAt = Number(deskObj.ptttStartedAt) || 0;
@@ -1583,7 +1574,6 @@
         return DESKS.filter((name) => state.desks[name] && state.desks[name].active);
       }
 
-      // Sắp xếp hàng chờ: BN có KQ XN về / Ưu tiên lên trước nhóm chờ thường
       function insertIntoQueueByPriority(queueArr, ticket) {
         const isHigh = Boolean(ticket.labReturned || ticket.priority);
         if (!isHigh) {
@@ -1597,7 +1587,6 @@
         queueArr.splice(insertIdx, 0, ticket);
       }
 
-      // Cấp số liên tiếp toàn khoa (globalLastNumber)
       function issueTicketToDesk(draftState, deskName, displayLabel, type, isPriority = false, extraNote = "", barcode = "", patientName = "", explicitNumber = null, labReturned = false) {
         const targetDesk = draftState.desks[deskName];
         if (!targetDesk) return null;
@@ -1629,7 +1618,6 @@
         return ticket;
       }
 
-      // Tìm bệnh nhân đang chờ kết quả xét nghiệm khớp với mã barcode hoặc tên quét lần 2
       function findMatchingLabWaitingPatient(draftState, rawInput, parsed) {
         const rawKey = normalizeScanLookupKey(rawInput);
         const codeKey = normalizeScanLookupKey(parsed.barcode);
@@ -1657,7 +1645,6 @@
         return null;
       }
 
-      // Khi chọn bàn cho BN mới: bàn PTTT bật quá 20 phút sẽ nhường 2 lượt BN mới (không tính BN cũ RETURN)
       function pickDeskForPatientFrom(draftState, type, preferredDesk) {
         const activeDesks = DESKS.filter((name) => draftState.desks[name]?.active);
         if (activeDesks.length === 0) return null;
@@ -1700,7 +1687,6 @@
         }
         draftState.rrIndex = (candidateDesks.indexOf(chosen) + 1) % candidateDesks.length;
 
-        // Trừ quota nhường 2 lượt BN mới ở các bàn đang kích hoạt nhường
         if (type === "NEW" && nonYieldingDesks.length > 0 && yieldingDesks.length > 0) {
           yieldingDesks.forEach((yName) => {
             const yd = draftState.desks[yName];
@@ -1733,7 +1719,6 @@
 
         const next = normalizeState(state, activeDateKey);
 
-        // Kiểm tra xem có phải quét mã lần 2 cho ca đi làm XN quay lại hay không
         const labMatch = findMatchingLabWaitingPatient(next, rawInputVal, parsed);
         if (labMatch) {
           const { deskName, index, patient } = labMatch;
@@ -1934,7 +1919,6 @@
         commitState(next);
       };
 
-      // Bật / tắt nút PTTT (tính mốc 20 phút mới kích hoạt nhường 2 lượt BN mới)
       window.togglePtttMode = function (deskName) {
         const next = normalizeState(state, activeDateKey);
         const desk = next.desks[deskName];
@@ -1952,7 +1936,6 @@
         commitState(next);
       };
 
-      // Bác sĩ bấm ĐI LÀM XN cho ca đang khám: chuyển vào labWaiting và gọi BN kế tiếp nếu có
       window.sendCurrentToLab = function (deskName) {
         const next = normalizeState(state, activeDateKey);
         const desk = next.desks[deskName];
@@ -1981,7 +1964,6 @@
         }
       };
 
-      // Khi gọi BN mới (GỌI TIẾP): tắt PTTT ngay để bàn quay lại phân luồng bình thường
       window.callNextPatient = function (deskName) {
         const next = normalizeState(state, activeDateKey);
         const desk = next.desks[deskName];
@@ -2147,7 +2129,6 @@
         const servedCount = d.served.length;
         const skippedCount = d.skipped.length;
         const labWaitingCount = d.labWaiting.length;
-        const hasActivePatient = Boolean(cur);
         const canRecall = Boolean(cur) || skippedCount > 0;
         const canSkip = Boolean(cur);
         const canSendLab = Boolean(cur);
@@ -2288,10 +2269,6 @@
                 <button type="button" class="btn-mobile-xn" ${!canSendLab ? "disabled" : ""} onclick="sendCurrentToLab('${escapeHtml(selectedStationDesk)}')">
                   🧪 ĐI LÀM XN
                 </button>
-              </div>
-
-              <div class="mobile-mode-hint">
-                <strong>PTTT:</strong> Bật quá 20 phút mới nhường 2 lượt BN mới (tắt sớm/gọi BN mới sẽ chia lại). <strong>ĐI LÀM XN:</strong> Chuyển ca đang khám sang chờ KQ XN; quét mã lần 2 ở Tiếp đón sẽ đẩy lên đầu hàng chờ.
               </div>
             </div>
 
