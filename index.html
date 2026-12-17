@@ -404,7 +404,6 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      flex-wrap: wrap;
     }
 
     .mobile-desk-switchbar label {
@@ -424,60 +423,6 @@
       border: 1px solid #cbd5e1;
       color: #0f172a;
       background: #f8fafc;
-      flex: 1;
-      min-width: 140px;
-    }
-
-    .btn-voice-toggle {
-      padding: 7px 10px;
-      font-size: 12px;
-      font-weight: 700;
-      border-radius: 8px;
-      white-space: nowrap;
-      border: 1px solid #cbd5e1;
-      background: #f1f5f9;
-      color: #475569;
-    }
-
-    .btn-voice-toggle.on {
-      background: #dcfce7;
-      border-color: #86efac;
-      color: #166534;
-    }
-
-    .mobile-voice-bar {
-      background: #f8fafc;
-      color: var(--text);
-      padding: 8px 12px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12px;
-    }
-
-    .mobile-voice-bar select {
-      margin: 0;
-      padding: 5px 8px;
-      font-size: 12px;
-      font-weight: 600;
-      border-radius: 7px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #0f172a;
-      max-width: 210px;
-    }
-
-    .btn-test-chime {
-      padding: 5px 9px;
-      font-size: 11px;
-      font-weight: 700;
-      border-radius: 7px;
-      border: 1px solid #86efac;
-      background: #f0fdf4;
-      color: #166534;
-      white-space: nowrap;
     }
 
     .mobile-banner {
@@ -866,1549 +811,1241 @@
   </div>
 
   <script>
-    (function () {
-      const ACTION_PASSWORD = "1951";
-
-      const DESKS = [
-        "Bàn 1", "Bàn 2", "Bàn 3", "Bàn 4", "Bàn 4A",
-        "Bàn 5", "Bàn 6", "Bàn 7", "Bàn 8", "Bàn 9", "Bàn 10"
-      ];
-
-      // Danh sách tên giọng nữ tiếng Việt phổ biến để ưu tiên cố định khi máy có sẵn
-      const PREFERRED_FEMALE_VOICE_KEYWORDS = [
-        "hoaimy",
-        "hoài my",
-        "linh",
-        "an",
-        "ngoc",
-        "ngọc",
-        "mai",
-        "thao",
-        "thảo",
-        "huyen",
-        "huyền",
-        "female",
-        "nữ",
-        "nu"
-      ];
-
-      // Từ khóa giọng nam để loại bỏ khi tự chọn giọng nữ
-      const EXCLUDED_MALE_VOICE_KEYWORDS = [
-        "namminh",
-        "nam minh",
-        "minh",
-        "nam",
-        "male"
-      ];
-
-      const firebaseConfig = {
-        apiKey: "AIzaSyD4mP6Y8x9K2vN7bQ3wR5tY1uI0oP8aZ4",
-        authDomain: "phan-ban-kham.firebaseapp.com",
-        databaseURL: "https://phan-ban-kham-default-rtdb.asia-southeast1.firebasedatabase.app",
-        projectId: "phan-ban-kham",
-        storageBucket: "phan-ban-kham.firebasestorage.app",
-        messagingSenderId: "849201756310",
-        appId: "1:849201756310:web:9c8b7a6f5e4d3c2b1a0987"
-      };
-
-      function requireActionPassword(actionLabel = "thao tác này") {
-        const entered = prompt(`Nhập mật khẩu để ${actionLabel}:`);
-        if (entered === null) return false;
-        if (entered.trim() === ACTION_PASSWORD) {
-          return true;
-        }
-        alert("Mật khẩu không chính xác!");
-        return false;
-      }
-
-      function formatDateVNFromKey(dateKey) {
-        if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-          return formatDateVN(new Date());
-        }
-        const [yyyy, mm, dd] = dateKey.split("-");
-        return `${dd}/${mm}/${yyyy}`;
-      }
-
-      function formatDateVN(dateObj = new Date()) {
-        const dd = String(dateObj.getDate()).padStart(2, "0");
-        const mm = String(dateObj.getMonth() + 1).padStart(2, "0");
-        const yyyy = dateObj.getFullYear();
-        return `${dd}/${mm}/${yyyy}`;
-      }
-
-      function getTodayKey() {
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, "0");
-        const dd = String(now.getDate()).padStart(2, "0");
-        return `${yyyy}-${mm}-${dd}`;
-      }
-
-      function getCurrentMonthKey() {
-        return getTodayKey().slice(0, 7);
-      }
-
-      let activeDateKey = getTodayKey();
-      let state = createInitialDayState(activeDateKey);
-      let selectedStationDesk = DESKS[0];
-      let dbRoot = null;
-      let dbRef = null;
-      let useFirebase = false;
-      let isFirebaseConnected = false;
-      let monthCache = {};
-      let lastScannedCode = "";
-      let lastScannedAt = 0;
-      let voiceEnabled = localStorage.getItem("phan_ban_kham_voice") === "1";
-      let selectedVoiceURI = localStorage.getItem("phan_ban_kham_voice_uri") || "";
-      let audioCtx = null;
-      let announceTimer = null;
-
-      const syncBadgeEl = document.getElementById("sync-status");
-      const noticeBoxEl = document.getElementById("firebase-notice");
-      const summaryModeEl = document.getElementById("summary-mode");
-      const summaryDatePickerEl = document.getElementById("summary-date-picker");
-      const summaryMonthPickerEl = document.getElementById("summary-month-picker");
-      const dayFilterWrapEl = document.getElementById("day-filter-wrap");
-      const monthFilterWrapEl = document.getElementById("month-filter-wrap");
-      const monthHistoryNoteEl = document.getElementById("month-history-note");
-      const patientNameInputEl = document.getElementById("patient-name");
-      const autoIssueOnScanEl = document.getElementById("auto-issue-on-scan");
-
-      summaryDatePickerEl.value = activeDateKey;
-      summaryMonthPickerEl.value = getCurrentMonthKey();
-
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
-
-      function parseScannedBarcode(rawVal) {
-        const cleaned = String(rawVal || "").replace(/[\r\n]+/g, " ").trim();
-        if (!cleaned) {
-          return { displayLabel: "Bệnh nhân", patientName: "", barcode: "" };
-        }
-
-        if (cleaned.includes("|")) {
-          const parts = cleaned.split("|").map((s) => s.trim()).filter(Boolean);
-          const code = parts[0] || cleaned;
-          const possibleName = parts.find((p) => /[A-Za-zÀ-ỹ]{2,}/.test(p) && p !== code) || "";
-          return {
-            displayLabel: possibleName ? `${possibleName} (${code})` : `Mã ${code}`,
-            patientName: possibleName,
-            barcode: code
-          };
-        }
-
-        const isCodeLike = /^[A-Za-z0-9._-]{4,}$/.test(cleaned) && !/\s/.test(cleaned);
-        if (isCodeLike) {
-          return {
-            displayLabel: `Mã ${cleaned}`,
-            patientName: "",
-            barcode: cleaned
-          };
-        }
-
-        return {
-          displayLabel: cleaned,
-          patientName: cleaned,
-          barcode: ""
-        };
-      }
-
-      function extractSpokenPatientName(ticket) {
-        if (!ticket) return "";
-        if (ticket.patientName && String(ticket.patientName).trim()) {
-          return String(ticket.patientName).trim();
-        }
-        const raw = String(ticket.name || "").trim();
-        if (!raw || raw === "Bệnh nhân" || /^Mã\s+/i.test(raw)) {
-          return "";
-        }
-        const withoutCode = raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
-        if (!withoutCode || withoutCode === "Bệnh nhân" || /^Mã\s+/i.test(withoutCode)) {
-          return "";
-        }
-        return withoutCode;
-      }
-
-      // Phát chuông "ting tong" kiểu sảnh bệnh viện bằng Web Audio API
-      function playTingTongChime(onDone) {
-        try {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (!AudioContextClass) {
-            if (typeof onDone === "function") onDone();
-            return;
-          }
-          if (!audioCtx) {
-            audioCtx = new AudioContextClass();
-          }
-          if (audioCtx.state === "suspended") {
-            audioCtx.resume().catch(() => {});
-          }
-
-          const now = audioCtx.currentTime;
-
-          // Nốt 1: "Ting" (cao hơn - khoảng E5 ~ 659.25 Hz)
-          const osc1 = audioCtx.createOscillator();
-          const gain1 = audioCtx.createGain();
-          osc1.type = "sine";
-          osc1.frequency.setValueAtTime(659.25, now);
-          gain1.gain.setValueAtTime(0.001, now);
-          gain1.gain.exponentialRampToValueAtTime(0.28, now + 0.02);
-          gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
-          osc1.connect(gain1);
-          gain1.connect(audioCtx.destination);
-          osc1.start(now);
-          osc1.stop(now + 0.36);
-
-          // Nốt 2: "Tong" (trầm hơn - khoảng C5 ~ 523.25 Hz)
-          const osc2 = audioCtx.createOscillator();
-          const gain2 = audioCtx.createGain();
-          osc2.type = "sine";
-          osc2.frequency.setValueAtTime(523.25, now + 0.28);
-          gain2.gain.setValueAtTime(0.001, now + 0.28);
-          gain2.gain.exponentialRampToValueAtTime(0.32, now + 0.30);
-          gain2.gain.exponentialRampToValueAtTime(0.0008, now + 0.78);
-          osc2.connect(gain2);
-          gain2.connect(audioCtx.destination);
-          osc2.start(now + 0.28);
-          osc2.stop(now + 0.80);
-
-          if (typeof onDone === "function") {
-            setTimeout(onDone, 680);
-          }
-        } catch (err) {
-          console.error("Lỗi phát chuông ting tong:", err);
-          if (typeof onDone === "function") onDone();
-        }
-      }
-
-      function getVietnameseVoices() {
-        if (typeof window === "undefined" || !("speechSynthesis" in window) || !window.speechSynthesis.getVoices) {
-          return [];
-        }
-        const all = window.speechSynthesis.getVoices() || [];
-        const vi = all.filter((v) => v.lang && v.lang.toLowerCase().startsWith("vi"));
-        return vi.length ? vi : all;
-      }
-
-      // Chọn cố định giọng nữ phổ biến (ưu tiên giọng đã khóa, sau đó tới tên giọng nữ phổ biến, tránh giọng nam)
-      function resolveFixedFemaleVoice() {
-        const voices = getVietnameseVoices();
-        if (!voices.length) return null;
-
-        if (selectedVoiceURI) {
-          const exact = voices.find((v) => v.voiceURI === selectedVoiceURI || v.name === selectedVoiceURI);
-          if (exact) return exact;
-        }
-
-        const isMale = (v) => {
-          const hay = `${v.name || ""} ${v.voiceURI || ""}`.toLowerCase();
-          return EXCLUDED_MALE_VOICE_KEYWORDS.some((kw) => hay.includes(kw));
-        };
-
-        const femaleScore = (v) => {
-          const hay = `${v.name || ""} ${v.voiceURI || ""}`.toLowerCase();
-          if (isMale(v)) return -100;
-          let score = 0;
-          PREFERRED_FEMALE_VOICE_KEYWORDS.forEach((kw, idx) => {
-            if (hay.includes(kw)) score += (20 - idx);
-          });
-          if (v.lang && v.lang.toLowerCase().includes("vi")) score += 10;
-          return score;
-        };
-
-        const sorted = [...voices].sort((a, b) => femaleScore(b) - femaleScore(a));
-        if (sorted[0] && femaleScore(sorted[0]) > 0) {
-          return sorted[0];
-        }
-
-        const nonMale = voices.find((v) => !isMale(v));
-        return nonMale || voices[0];
-      }
-
-      function speakSentenceOnly(sentence) {
-        if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-        try {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(sentence);
-          utter.lang = "vi-VN";
-          utter.rate = 0.96;
-          // Hơi nâng cao pitch nhẹ để giữ âm sắc nữ dễ nghe trên các máy thiếu giọng chuẩn
-          utter.pitch = 1.12;
-
-          const chosenVoice = resolveFixedFemaleVoice();
-          if (chosenVoice) {
-            utter.voice = chosenVoice;
-          }
-
-          window.speechSynthesis.speak(utter);
-        } catch (err) {
-          console.error("Lỗi đọc loa:", err);
-        }
-      }
-
-      function announceCallingTicket(ticket, deskName) {
-        if (!voiceEnabled || !ticket) return;
-        if (announceTimer) {
-          clearTimeout(announceTimer);
-          announceTimer = null;
-        }
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-        }
-
-        const spokenName = extractSpokenPatientName(ticket);
-        const sentence = spokenName
-          ? `Mời số ${ticket.number}, bệnh nhân ${spokenName}, vào ${deskName} khám.`
-          : `Mời số ${ticket.number} vào ${deskName} khám.`;
-
-        playTingTongChime(() => {
-          announceTimer = setTimeout(() => {
-            speakSentenceOnly(sentence);
-          }, 80);
-        });
-      }
-
-      window.toggleVoiceReadout = function () {
-        voiceEnabled = !voiceEnabled;
-        try {
-          localStorage.setItem("phan_ban_kham_voice", voiceEnabled ? "1" : "0");
-        } catch (e) {}
-
-        if (!voiceEnabled) {
-          if (announceTimer) clearTimeout(announceTimer);
-          if (typeof window !== "undefined" && "speechSynthesis" in window) {
-            window.speechSynthesis.cancel();
-          }
-        } else {
-          playTingTongChime(() => {
-            speakSentenceOnly("Đã bật loa giọng nữ và chuông gọi số");
-          });
-        }
-
-        renderStationView();
-      };
-
-      window.onChangeFixedVoice = function (voiceKey) {
-        selectedVoiceURI = voiceKey || "";
-        try {
-          localStorage.setItem("phan_ban_kham_voice_uri", selectedVoiceURI);
-        } catch (e) {}
-        if (voiceEnabled) {
-          playTingTongChime(() => {
-            speakSentenceOnly("Đã cố định giọng đọc này");
-          });
-        }
-        renderStationView();
-      };
-
-      window.testChimeAndVoice = function () {
-        playTingTongChime(() => {
-          speakSentenceOnly("Ting tong. Mời số 1 vào Bàn 1 khám.");
-        });
-      };
-
-      function focusScanInputIfReceptionActive() {
-        const receptionView = document.getElementById("view-reception");
-        if (receptionView && receptionView.classList.contains("active") && patientNameInputEl) {
-          setTimeout(() => {
-            if (document.activeElement !== patientNameInputEl) {
-              patientNameInputEl.focus();
-            }
-          }, 30);
-        }
-      }
-
-      function updateDateDisplay() {
-        const formatted = formatDateVNFromKey(activeDateKey);
-        const badge = document.getElementById("current-date-badge");
-        if (badge) badge.textContent = formatted;
-        document.title = `Phân Bàn Khám Khoa Răng (${formatted})`;
-      }
-
-      function createInitialDayState(dateStr = getTodayKey()) {
-        const desks = {};
-        DESKS.forEach((name) => {
-          desks[name] = {
-            active: true,
-            lastNumber: 0,
-            currentCalling: null,
-            queue: [],
-            skipped: [],
-            served: []
-          };
-        });
-        return {
-          date: dateStr,
-          rrIndex: 0,
-          desks
-        };
-      }
-
-      function normalizeState(raw, dateStr = activeDateKey) {
-        const base = createInitialDayState(dateStr);
-        if (!raw || typeof raw !== "object") return base;
-
-        base.date = raw.date || dateStr;
-        base.rrIndex = Number(raw.rrIndex) || 0;
-
-        DESKS.forEach((name) => {
-          const d = raw.desks && raw.desks[name] ? raw.desks[name] : {};
-          const mapTicket = (x) => ({
-            ...x,
-            priority: Boolean(x && x.priority),
-            patientName: x && x.patientName ? String(x.patientName) : "",
-            barcode: x && x.barcode ? String(x.barcode) : ""
-          });
-
-          const queue = (Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {})).map(mapTicket);
-          const skipped = (Array.isArray(d.skipped) ? d.skipped : Object.values(d.skipped || {})).map(mapTicket);
-          const served = (Array.isArray(d.served) ? d.served : Object.values(d.served || {})).map(mapTicket);
-          const currentCalling = d.currentCalling ? mapTicket(d.currentCalling) : null;
-
-          const maxExistingNum = Math.max(
-            0,
-            Number(d.lastNumber) || 0,
-            ...queue.map((x) => Number(x && x.number) || 0),
-            ...skipped.map((x) => Number(x && x.number) || 0),
-            ...served.map((x) => Number(x && x.number) || 0),
-            currentCalling ? (Number(currentCalling.number) || 0) : 0
-          );
-
-          base.desks[name] = {
-            active: typeof d.active === "boolean" ? d.active : true,
-            lastNumber: maxExistingNum,
-            currentCalling,
-            queue,
-            skipped,
-            served
-          };
-        });
-
-        return base;
-      }
-
-      function setSyncBadge(status, text) {
-        if (syncBadgeEl) {
-          syncBadgeEl.className = `sync-badge ${status}`;
-          syncBadgeEl.textContent = text;
-        }
-        renderStationView();
-      }
-
-      function localStorageKey(dateKey = activeDateKey) {
-        return `phan_ban_kham_${dateKey}`;
-      }
-
-      function saveLocal(dateKey = activeDateKey, targetState = state) {
-        try {
-          localStorage.setItem(localStorageKey(dateKey), JSON.stringify(targetState));
-        } catch (e) {}
-      }
-
-      function loadLocal(dateKey = activeDateKey) {
-        try {
-          const raw = localStorage.getItem(localStorageKey(dateKey));
-          if (raw) return normalizeState(JSON.parse(raw), dateKey);
-        } catch (e) {}
-        return createInitialDayState(dateKey);
-      }
-
-      function detachCurrentDayListener() {
-        if (dbRef) {
-          dbRef.off();
-          dbRef = null;
-        }
-      }
-
-      function attachDayListener(dateKey) {
-        detachCurrentDayListener();
-        if (!useFirebase || !dbRoot) {
-          state = loadLocal(dateKey);
-          renderAll();
-          return;
-        }
-
-        dbRef = dbRoot.child(dateKey);
-        dbRef.on("value", (snap) => {
-          const val = snap.val();
-          if (!val) {
-            const fresh = createInitialDayState(dateKey);
-            state = fresh;
-            dbRef.set(fresh).catch(() => {});
-          } else {
-            state = normalizeState(val, dateKey);
-          }
-          saveLocal(dateKey, state);
-          if (monthCache[dateKey.slice(0, 7)]) {
-            monthCache[dateKey.slice(0, 7)][dateKey] = state;
-          }
-          renderAll();
-        }, (err) => {
-          console.error(err);
-          isFirebaseConnected = false;
-          setSyncBadge("err", "Lỗi quyền Firebase");
-          state = loadLocal(dateKey);
-          renderAll();
-        });
-      }
-
-      function initFirebase() {
-        const isConfigured =
-          firebaseConfig.apiKey &&
-          !firebaseConfig.apiKey.startsWith("THAY_") &&
-          firebaseConfig.databaseURL &&
-          !firebaseConfig.databaseURL.includes("THAY_");
-
-        if (!isConfigured || typeof firebase === "undefined") {
-          useFirebase = false;
-          isFirebaseConnected = false;
-          state = loadLocal(activeDateKey);
-          setSyncBadge("warn", "Chạy nội bộ (chưa cấu hình Firebase)");
-          noticeBoxEl.style.display = "block";
-          noticeBoxEl.innerHTML =
-            "<strong>Lưu ý:</strong> Bạn đang chạy ở chế độ lưu trên trình duyệt máy này. Hãy cấu hình Firebase để lưu lịch sử nhiều ngày đồng bộ trên các máy.";
-          renderAll();
-          return;
-        }
-
-        try {
-          if (!firebase.apps.length) {
-            firebase.initializeApp(firebaseConfig);
-          }
-          const db = firebase.database();
-          dbRoot = db.ref("phanBanKham");
-          useFirebase = true;
-
-          db.ref(".info/connected").on("value", (snap) => {
-            if (snap.val() === true) {
-              isFirebaseConnected = true;
-              setSyncBadge("ok", "Đã đồng bộ Firebase");
-            } else {
-              isFirebaseConnected = false;
-              setSyncBadge("warn", "Mất kết nối mạng / Đang thử lại...");
-            }
-          });
-
-          attachDayListener(activeDateKey);
-        } catch (err) {
-          console.error(err);
-          useFirebase = false;
-          isFirebaseConnected = false;
-          state = loadLocal(activeDateKey);
-          setSyncBadge("err", "Lỗi khởi tạo Firebase");
-          renderAll();
-        }
-      }
-
-      function switchToRealTimeDayIfChanged() {
-        const realToday = getTodayKey();
-        if (realToday === activeDateKey) return false;
-
-        activeDateKey = realToday;
-        state = createInitialDayState(activeDateKey);
-        document.getElementById("last-ticket").style.display = "none";
-
-        if (summaryModeEl.value === "day") {
-          summaryDatePickerEl.value = activeDateKey;
-        }
-        summaryMonthPickerEl.value = getCurrentMonthKey();
-
-        updateDateDisplay();
-        saveLocal(activeDateKey, state);
-        attachDayListener(activeDateKey);
+    const ACTION_PASSWORD = "1951";
+
+    const DESKS = [
+      "Bàn 1", "Bàn 2", "Bàn 3", "Bàn 4", "Bàn 4A",
+      "Bàn 5", "Bàn 6", "Bàn 7", "Bàn 8", "Bàn 9", "Bàn 10"
+    ];
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD4mP6Y8x9K2vN7bQ3wR5tY1uI0oP8aZ4",
+      authDomain: "phan-ban-kham.firebaseapp.com",
+      databaseURL: "https://phan-ban-kham-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "phan-ban-kham",
+      storageBucket: "phan-ban-kham.firebasestorage.app",
+      messagingSenderId: "849201756310",
+      appId: "1:849201756310:web:9c8b7a6f5e4d3c2b1a0987"
+    };
+
+    function requireActionPassword(actionLabel = "thao tác này") {
+      const entered = prompt(`Nhập mật khẩu để ${actionLabel}:`);
+      if (entered === null) return false;
+      if (entered.trim() === ACTION_PASSWORD) {
         return true;
       }
+      alert("Mật khẩu không chính xác!");
+      return false;
+    }
 
-      function commitState(nextState) {
-        switchToRealTimeDayIfChanged();
-        updateDateDisplay();
-        state = normalizeState(nextState, activeDateKey);
-        saveLocal(activeDateKey, state);
-        renderAll();
-        if (useFirebase && dbRef) {
-          dbRef.set(state).catch((err) => {
-            console.error(err);
-            isFirebaseConnected = false;
-            setSyncBadge("err", "Không ghi được lên Firebase");
-          });
-        }
+    function formatDateVNFromKey(dateKey) {
+      if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+        return formatDateVN(new Date());
       }
+      const [yyyy, mm, dd] = dateKey.split("-");
+      return `${dd}/${mm}/${yyyy}`;
+    }
 
-      document.querySelectorAll(".nav-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          switchToRealTimeDayIfChanged();
-          document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-          document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-          btn.classList.add("active");
-          document.getElementById(`view-${btn.dataset.view}`).classList.add("active");
-          renderAll();
-          if (btn.dataset.view === "reception") {
-            focusScanInputIfReceptionActive();
+    function formatDateVN(dateObj = new Date()) {
+      const dd = String(dateObj.getDate()).padStart(2, "0");
+      const mm = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const yyyy = dateObj.getFullYear();
+      return `${dd}/${mm}/${yyyy}`;
+    }
+
+    function getTodayKey() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function getCurrentMonthKey() {
+      return getTodayKey().slice(0, 7);
+    }
+
+    let activeDateKey = getTodayKey();
+    let state = createInitialDayState(activeDateKey);
+    let selectedStationDesk = DESKS[0];
+    let dbRoot = null;
+    let dbRef = null;
+    let useFirebase = false;
+    let isFirebaseConnected = false;
+    let monthCache = {};
+    let lastScannedCode = "";
+    let lastScannedAt = 0;
+
+    const syncBadgeEl = document.getElementById("sync-status");
+    const noticeBoxEl = document.getElementById("firebase-notice");
+    const summaryModeEl = document.getElementById("summary-mode");
+    const summaryDatePickerEl = document.getElementById("summary-date-picker");
+    const summaryMonthPickerEl = document.getElementById("summary-month-picker");
+    const dayFilterWrapEl = document.getElementById("day-filter-wrap");
+    const monthFilterWrapEl = document.getElementById("month-filter-wrap");
+    const monthHistoryNoteEl = document.getElementById("month-history-note");
+    const patientNameInputEl = document.getElementById("patient-name");
+    const autoIssueOnScanEl = document.getElementById("auto-issue-on-scan");
+
+    summaryDatePickerEl.value = activeDateKey;
+    summaryMonthPickerEl.value = getCurrentMonthKey();
+
+    function focusScanInputIfReceptionActive() {
+      const receptionView = document.getElementById("view-reception");
+      if (receptionView && receptionView.classList.contains("active") && patientNameInputEl) {
+        setTimeout(() => {
+          if (document.activeElement !== patientNameInputEl) {
+            patientNameInputEl.focus();
           }
-        });
-      });
-
-      const patientTypeEl = document.getElementById("patient-type");
-      const returnDeskWrapEl = document.getElementById("return-desk-wrap");
-      const preferredDeskEl = document.getElementById("preferred-desk");
-      const patientPriorityEl = document.getElementById("patient-priority");
-
-      DESKS.forEach((d) => {
-        const opt = document.createElement("option");
-        opt.value = d;
-        opt.textContent = d;
-        preferredDeskEl.appendChild(opt);
-      });
-
-      patientTypeEl.addEventListener("change", () => {
-        returnDeskWrapEl.style.display = patientTypeEl.value === "RETURN" ? "block" : "none";
-      });
-
-      function getActiveDesks() {
-        return DESKS.filter((name) => state.desks[name] && state.desks[name].active);
+        }, 30);
       }
+    }
 
-      function insertIntoQueueByPriority(queueArr, ticket) {
-        if (!ticket.priority) {
-          queueArr.push(ticket);
-          return;
-        }
-        let insertIdx = 0;
-        while (insertIdx < queueArr.length && queueArr[insertIdx].priority) {
-          insertIdx += 1;
-        }
-        queueArr.splice(insertIdx, 0, ticket);
-      }
+    function parseScannedBarcode(rawVal) {
+      const cleaned = String(rawVal || "").replace(/[\r\n]+/g, " ").trim();
+      if (!cleaned) return { displayLabel: "Bệnh nhân", barcode: "" };
 
-      function issueTicketToDesk(draftState, deskName, displayLabel, type, isPriority = false, extraNote = "", barcode = "", patientName = "") {
-        const targetDesk = draftState.desks[deskName];
-        if (!targetDesk) return null;
-
-        targetDesk.lastNumber = (Number(targetDesk.lastNumber) || 0) + 1;
-        const ticket = {
-          number: targetDesk.lastNumber,
-          name: displayLabel,
-          patientName: patientName || "",
-          barcode: barcode || "",
-          type,
-          priority: Boolean(isPriority),
-          desk: deskName,
-          note: extraNote,
-          createdAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      if (cleaned.includes("|")) {
+        const parts = cleaned.split("|").map((s) => s.trim()).filter(Boolean);
+        const code = parts[0] || cleaned;
+        const possibleName = parts.find((p) => /[A-Za-zÀ-ỹ]{2,}/.test(p) && p !== code);
+        return {
+          displayLabel: possibleName ? `${possibleName} (${code})` : `Mã ${code}`,
+          barcode: code
         };
-        insertIntoQueueByPriority(targetDesk.queue, ticket);
-        return ticket;
       }
 
-      function pickDeskForPatientFrom(draftState, type, preferredDesk) {
-        const activeDesks = DESKS.filter((name) => draftState.desks[name]?.active);
-        if (activeDesks.length === 0) return null;
+      const isCodeLike = /^[A-Za-z0-9._-]{4,}$/.test(cleaned) && !/\s/.test(cleaned);
+      return {
+        displayLabel: isCodeLike ? `Mã ${cleaned}` : cleaned,
+        barcode: isCodeLike ? cleaned : ""
+      };
+    }
 
-        if (type === "RETURN" && preferredDesk && draftState.desks[preferredDesk]?.active) {
-          return preferredDesk;
+    function updateDateDisplay() {
+      const formatted = formatDateVNFromKey(activeDateKey);
+      const badge = document.getElementById("current-date-badge");
+      if (badge) badge.textContent = formatted;
+      document.title = `Phân Bàn Khám Khoa Răng (${formatted})`;
+    }
+
+    function createInitialDayState(dateStr = getTodayKey()) {
+      const desks = {};
+      DESKS.forEach((name) => {
+        desks[name] = {
+          active: true,
+          lastNumber: 0,
+          currentCalling: null,
+          queue: [],
+          skipped: [],
+          served: []
+        };
+      });
+      return {
+        date: dateStr,
+        rrIndex: 0,
+        desks
+      };
+    }
+
+    function normalizeState(raw, dateStr = activeDateKey) {
+      const base = createInitialDayState(dateStr);
+      if (!raw || typeof raw !== "object") return base;
+
+      base.date = raw.date || dateStr;
+      base.rrIndex = Number(raw.rrIndex) || 0;
+
+      DESKS.forEach((name) => {
+        const d = raw.desks && raw.desks[name] ? raw.desks[name] : {};
+        const queue = (Array.isArray(d.queue) ? d.queue : Object.values(d.queue || {})).map((x) => ({
+          ...x,
+          priority: Boolean(x && x.priority),
+          barcode: x && x.barcode ? String(x.barcode) : ""
+        }));
+        const skipped = (Array.isArray(d.skipped) ? d.skipped : Object.values(d.skipped || {})).map((x) => ({
+          ...x,
+          priority: Boolean(x && x.priority),
+          barcode: x && x.barcode ? String(x.barcode) : ""
+        }));
+        const served = (Array.isArray(d.served) ? d.served : Object.values(d.served || {})).map((x) => ({
+          ...x,
+          priority: Boolean(x && x.priority),
+          barcode: x && x.barcode ? String(x.barcode) : ""
+        }));
+        const currentCalling = d.currentCalling
+          ? {
+              ...d.currentCalling,
+              priority: Boolean(d.currentCalling.priority),
+              barcode: d.currentCalling.barcode ? String(d.currentCalling.barcode) : ""
+            }
+          : null;
+
+        const maxExistingNum = Math.max(
+          0,
+          Number(d.lastNumber) || 0,
+          ...queue.map((x) => Number(x && x.number) || 0),
+          ...skipped.map((x) => Number(x && x.number) || 0),
+          ...served.map((x) => Number(x && x.number) || 0),
+          currentCalling ? (Number(currentCalling.number) || 0) : 0
+        );
+
+        base.desks[name] = {
+          active: typeof d.active === "boolean" ? d.active : true,
+          lastNumber: maxExistingNum,
+          currentCalling,
+          queue,
+          skipped,
+          served
+        };
+      });
+
+      return base;
+    }
+
+    function setSyncBadge(status, text) {
+      syncBadgeEl.className = `sync-badge ${status}`;
+      syncBadgeEl.textContent = text;
+      renderStationView();
+    }
+
+    function localStorageKey(dateKey = activeDateKey) {
+      return `phan_ban_kham_${dateKey}`;
+    }
+
+    function saveLocal(dateKey = activeDateKey, targetState = state) {
+      try {
+        localStorage.setItem(localStorageKey(dateKey), JSON.stringify(targetState));
+      } catch (e) {}
+    }
+
+    function loadLocal(dateKey = activeDateKey) {
+      try {
+        const raw = localStorage.getItem(localStorageKey(dateKey));
+        if (raw) return normalizeState(JSON.parse(raw), dateKey);
+      } catch (e) {}
+      return createInitialDayState(dateKey);
+    }
+
+    function detachCurrentDayListener() {
+      if (dbRef) {
+        dbRef.off();
+        dbRef = null;
+      }
+    }
+
+    function attachDayListener(dateKey) {
+      detachCurrentDayListener();
+      if (!useFirebase || !dbRoot) {
+        state = loadLocal(dateKey);
+        renderAll();
+        return;
+      }
+
+      dbRef = dbRoot.child(dateKey);
+      dbRef.on("value", (snap) => {
+        const val = snap.val();
+        if (!val) {
+          const fresh = createInitialDayState(dateKey);
+          state = fresh;
+          dbRef.set(fresh);
+        } else {
+          state = normalizeState(val, dateKey);
         }
+        saveLocal(dateKey, state);
+        if (monthCache[dateKey.slice(0, 7)]) {
+          monthCache[dateKey.slice(0, 7)][dateKey] = state;
+        }
+        renderAll();
+      }, (err) => {
+        console.error(err);
+        isFirebaseConnected = false;
+        setSyncBadge("err", "Lỗi quyền Firebase");
+        state = loadLocal(dateKey);
+        renderAll();
+      });
+    }
 
-        let minLoad = Infinity;
-        let chosen = activeDesks[0];
-        activeDesks.forEach((name) => {
-          const d = draftState.desks[name];
-          const load = d.queue.length + (d.currentCalling ? 1 : 0);
-          if (load < minLoad) {
-            minLoad = load;
-            chosen = name;
+    function initFirebase() {
+      const isConfigured =
+        firebaseConfig.apiKey &&
+        !firebaseConfig.apiKey.startsWith("THAY_") &&
+        firebaseConfig.databaseURL &&
+        !firebaseConfig.databaseURL.includes("THAY_");
+
+      if (!isConfigured || typeof firebase === "undefined") {
+        useFirebase = false;
+        isFirebaseConnected = false;
+        state = loadLocal(activeDateKey);
+        setSyncBadge("warn", "Chạy nội bộ (chưa cấu hình Firebase)");
+        noticeBoxEl.style.display = "block";
+        noticeBoxEl.innerHTML =
+          "<strong>Lưu ý:</strong> Bạn đang chạy ở chế độ lưu trên trình duyệt máy này. Hãy cấu hình Firebase để lưu lịch sử nhiều ngày đồng bộ trên các máy.";
+        renderAll();
+        return;
+      }
+
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.database();
+        dbRoot = db.ref("phanBanKham");
+        useFirebase = true;
+
+        db.ref(".info/connected").on("value", (snap) => {
+          if (snap.val() === true) {
+            isFirebaseConnected = true;
+            setSyncBadge("ok", "Đã đồng bộ Firebase");
+          } else {
+            isFirebaseConnected = false;
+            setSyncBadge("warn", "Mất kết nối mạng / Đang thử lại...");
           }
         });
 
-        const startIdx = draftState.rrIndex % activeDesks.length;
-        if (minLoad === draftState.desks[activeDesks[startIdx]].queue.length + (draftState.desks[activeDesks[startIdx]].currentCalling ? 1 : 0)) {
-          chosen = activeDesks[startIdx];
-        }
-        draftState.rrIndex = (activeDesks.indexOf(chosen) + 1) % activeDesks.length;
-        return chosen;
+        attachDayListener(activeDateKey);
+      } catch (err) {
+        console.error(err);
+        useFirebase = false;
+        isFirebaseConnected = false;
+        state = loadLocal(activeDateKey);
+        setSyncBadge("err", "Lỗi khởi tạo Firebase");
+        renderAll();
       }
+    }
 
-      function submitPatientTicket() {
+    function switchToRealTimeDayIfChanged() {
+      const realToday = getTodayKey();
+      if (realToday === activeDateKey) return false;
+
+      activeDateKey = realToday;
+      state = createInitialDayState(activeDateKey);
+      document.getElementById("last-ticket").style.display = "none";
+
+      if (summaryModeEl.value === "day") {
+        summaryDatePickerEl.value = activeDateKey;
+      }
+      summaryMonthPickerEl.value = getCurrentMonthKey();
+
+      updateDateDisplay();
+      saveLocal(activeDateKey, state);
+      attachDayListener(activeDateKey);
+      return true;
+    }
+
+    function commitState(nextState) {
+      switchToRealTimeDayIfChanged();
+      updateDateDisplay();
+      state = normalizeState(nextState, activeDateKey);
+      saveLocal(activeDateKey, state);
+      renderAll();
+      if (useFirebase && dbRef) {
+        dbRef.set(state).catch((err) => {
+          console.error(err);
+          isFirebaseConnected = false;
+          setSyncBadge("err", "Không ghi được lên Firebase");
+        });
+      }
+    }
+
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
         switchToRealTimeDayIfChanged();
-
-        const activeDesks = getActiveDesks();
-        if (activeDesks.length === 0) {
-          alert("Hiện không có bàn khám nào đang bật! Vui lòng liên hệ bật bàn.");
-          return;
-        }
-
-        const parsed = parseScannedBarcode(patientNameInputEl.value);
-        const nowMs = Date.now();
-
-        if (parsed.barcode && parsed.barcode === lastScannedCode && (nowMs - lastScannedAt) < 1500) {
-          patientNameInputEl.value = "";
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`view-${btn.dataset.view}`).classList.add("active");
+        renderAll();
+        if (btn.dataset.view === "reception") {
           focusScanInputIfReceptionActive();
-          return;
         }
+      });
+    });
 
-        const type = patientTypeEl.value;
-        const preferredDesk = preferredDeskEl.value;
-        const isPriority = Boolean(patientPriorityEl.checked);
+    const patientTypeEl = document.getElementById("patient-type");
+    const returnDeskWrapEl = document.getElementById("return-desk-wrap");
+    const preferredDeskEl = document.getElementById("preferred-desk");
+    const patientPriorityEl = document.getElementById("patient-priority");
 
-        const next = normalizeState(state, activeDateKey);
-        const assignedDesk = pickDeskForPatientFrom(next, type, preferredDesk);
-        if (!assignedDesk) return;
+    DESKS.forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = d;
+      opt.textContent = d;
+      preferredDeskEl.appendChild(opt);
+    });
 
-        const ticket = issueTicketToDesk(
-          next,
-          assignedDesk,
-          parsed.displayLabel,
-          type,
-          isPriority,
-          "",
-          parsed.barcode,
-          parsed.patientName
-        );
-        if (!ticket) return;
+    patientTypeEl.addEventListener("change", () => {
+      returnDeskWrapEl.style.display = patientTypeEl.value === "RETURN" ? "block" : "none";
+    });
 
-        if (parsed.barcode) {
-          lastScannedCode = parsed.barcode;
-          lastScannedAt = nowMs;
-        }
+    function getActiveDesks() {
+      return DESKS.filter((name) => state.desks[name] && state.desks[name].active);
+    }
 
-        commitState(next);
+    function insertIntoQueueByPriority(queueArr, ticket) {
+      if (!ticket.priority) {
+        queueArr.push(ticket);
+        return;
+      }
+      let insertIdx = 0;
+      while (insertIdx < queueArr.length && queueArr[insertIdx].priority) {
+        insertIdx += 1;
+      }
+      queueArr.splice(insertIdx, 0, ticket);
+    }
 
-        document.getElementById("last-ticket").style.display = "block";
-        document.getElementById("ticket-num").textContent = `#${ticket.number}`;
-        document.getElementById("ticket-desk").textContent =
-          `→ Phân về: ${ticket.desk}${ticket.priority ? " • ƯU TIÊN" : ""}`;
-        document.getElementById("ticket-info").textContent =
-          `${ticket.name} • ${ticket.type === "NEW" ? "Bệnh nhân mới" : "Khám lại"}${ticket.priority ? " • Ưu tiên" : ""} • Lúc ${ticket.createdAt}`;
+    function issueTicketToDesk(draftState, deskName, name, type, isPriority = false, extraNote = "", barcode = "") {
+      const targetDesk = draftState.desks[deskName];
+      if (!targetDesk) return null;
 
-        patientNameInputEl.value = "";
-        patientPriorityEl.checked = false;
-        focusScanInputIfReceptionActive();
+      targetDesk.lastNumber = (Number(targetDesk.lastNumber) || 0) + 1;
+      const ticket = {
+        number: targetDesk.lastNumber,
+        name,
+        barcode: barcode || "",
+        type,
+        priority: Boolean(isPriority),
+        desk: deskName,
+        note: extraNote,
+        createdAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      };
+      insertIntoQueueByPriority(targetDesk.queue, ticket);
+      return ticket;
+    }
+
+    function submitPatientTicket() {
+      switchToRealTimeDayIfChanged();
+
+      const activeDesks = getActiveDesks();
+      if (activeDesks.length === 0) {
+        alert("Hiện không có bàn khám nào đang bật! Vui lòng liên hệ bật bàn.");
+        return;
       }
 
-      document.getElementById("issue-form").addEventListener("submit", (e) => {
+      const parsed = parseScannedBarcode(patientNameInputEl.value);
+      const nowMs = Date.now();
+
+      if (parsed.barcode && parsed.barcode === lastScannedCode && (nowMs - lastScannedAt) < 1500) {
+        patientNameInputEl.value = "";
+        focusScanInputIfReceptionActive();
+        return;
+      }
+
+      const type = patientTypeEl.value;
+      const preferredDesk = preferredDeskEl.value;
+      const isPriority = Boolean(patientPriorityEl.checked);
+
+      const next = normalizeState(state, activeDateKey);
+      const assignedDesk = pickDeskForPatientFrom(next, type, preferredDesk);
+      if (!assignedDesk) return;
+
+      const ticket = issueTicketToDesk(next, assignedDesk, parsed.displayLabel, type, isPriority, "", parsed.barcode);
+      if (!ticket) return;
+
+      if (parsed.barcode) {
+        lastScannedCode = parsed.barcode;
+        lastScannedAt = nowMs;
+      }
+
+      commitState(next);
+
+      document.getElementById("last-ticket").style.display = "block";
+      document.getElementById("ticket-num").textContent = `#${ticket.number}`;
+      document.getElementById("ticket-desk").textContent =
+        `→ Phân về: ${ticket.desk}${ticket.priority ? " • ƯU TIÊN" : ""}`;
+      document.getElementById("ticket-info").textContent =
+        `${ticket.name} • ${ticket.type === "NEW" ? "Bệnh nhân mới" : "Khám lại"}${ticket.priority ? " • Ưu tiên" : ""} • Lúc ${ticket.createdAt}`;
+
+      patientNameInputEl.value = "";
+      patientPriorityEl.checked = false;
+      focusScanInputIfReceptionActive();
+    }
+
+    document.getElementById("issue-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitPatientTicket();
+    });
+
+    patientNameInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && autoIssueOnScanEl && autoIssueOnScanEl.checked) {
         e.preventDefault();
         submitPatientTicket();
-      });
+      }
+    });
 
-      patientNameInputEl.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && autoIssueOnScanEl && autoIssueOnScanEl.checked) {
-          e.preventDefault();
-          submitPatientTicket();
+    function pickDeskForPatientFrom(draftState, type, preferredDesk) {
+      const activeDesks = DESKS.filter((name) => draftState.desks[name]?.active);
+      if (activeDesks.length === 0) return null;
+
+      if (type === "RETURN" && preferredDesk && draftState.desks[preferredDesk]?.active) {
+        return preferredDesk;
+      }
+
+      let minLoad = Infinity;
+      let chosen = activeDesks[0];
+      activeDesks.forEach((name) => {
+        const d = draftState.desks[name];
+        const load = d.queue.length + (d.currentCalling ? 1 : 0);
+        if (load < minLoad) {
+          minLoad = load;
+          chosen = name;
         }
       });
 
-      function movePatientToDesk(fromDeskName, queueIndex, targetDeskName) {
-        if (!targetDeskName || fromDeskName === targetDeskName) return;
-        const next = normalizeState(state, activeDateKey);
-        const sourceDesk = next.desks[fromDeskName];
-        const destDesk = next.desks[targetDeskName];
-        if (!sourceDesk || !destDesk || !destDesk.active) {
-          alert("Bàn đích hiện không hoạt động hoặc không hợp lệ.");
-          return;
-        }
+      const startIdx = draftState.rrIndex % activeDesks.length;
+      if (minLoad === draftState.desks[activeDesks[startIdx]].queue.length + (draftState.desks[activeDesks[startIdx]].currentCalling ? 1 : 0)) {
+        chosen = activeDesks[startIdx];
+      }
+      draftState.rrIndex = (activeDesks.indexOf(chosen) + 1) % activeDesks.length;
+      return chosen;
+    }
 
-        const [moved] = sourceDesk.queue.splice(queueIndex, 1);
-        if (!moved) return;
+    function movePatientToDesk(fromDeskName, queueIndex, targetDeskName) {
+      if (!targetDeskName || fromDeskName === targetDeskName) return;
+      const next = normalizeState(state, activeDateKey);
+      const sourceDesk = next.desks[fromDeskName];
+      const destDesk = next.desks[targetDeskName];
+      if (!sourceDesk || !destDesk || !destDesk.active) {
+        alert("Bàn đích hiện không hoạt động hoặc không hợp lệ.");
+        return;
+      }
 
-        const noteText = `Chuyển từ ${fromDeskName} (số cũ #${moved.number})`;
-        const newTicket = issueTicketToDesk(
-          next,
-          targetDeskName,
-          moved.name,
-          moved.type,
-          moved.priority,
-          noteText,
-          moved.barcode || "",
-          moved.patientName || ""
-        );
-        commitState(next);
+      const [moved] = sourceDesk.queue.splice(queueIndex, 1);
+      if (!moved) return;
 
-        if (newTicket) {
-          alert(`Đã chuyển bệnh nhân ${moved.name} sang ${targetDeskName} với số mới #${newTicket.number}.`);
+      const noteText = `Chuyển từ ${fromDeskName} (số cũ #${moved.number})`;
+      const newTicket = issueTicketToDesk(next, targetDeskName, moved.name, moved.type, moved.priority, noteText, moved.barcode || "");
+      commitState(next);
+
+      if (newTicket) {
+        alert(`Đã chuyển bệnh nhân ${moved.name} sang ${targetDeskName} với số mới #${newTicket.number}.`);
+      }
+    }
+
+    function promptMovePatient(fromDeskName, queueIndex) {
+      if (!requireActionPassword("đổi bàn cho bệnh nhân")) return;
+
+      const targetOptions = DESKS.filter((d) => d !== fromDeskName && state.desks[d]?.active);
+      if (!targetOptions.length) {
+        alert("Không có bàn khám nào khác đang bật để chuyển bệnh nhân.");
+        return;
+      }
+      const p = state.desks[fromDeskName]?.queue[queueIndex];
+      if (!p) return;
+
+      const menuText = targetOptions
+        .map((d, i) => `${i + 1}. ${d} (đang chờ: ${state.desks[d].queue.length})`)
+        .join("\n");
+
+      const choice = prompt(
+        `Đổi bàn cho #${p.number} — ${p.name} (từ ${fromDeskName})\nNhập số thứ tự bàn muốn chuyển tới:\n\n${menuText}`
+      );
+      if (choice === null) return;
+
+      const idx = Number(choice.trim()) - 1;
+      if (Number.isInteger(idx) && idx >= 0 && idx < targetOptions.length) {
+        movePatientToDesk(fromDeskName, queueIndex, targetOptions[idx]);
+      } else {
+        alert("Lựa chọn bàn không hợp lệ. Vui lòng nhập đúng số thứ tự trong danh sách.");
+      }
+    }
+
+    function toggleDesk(deskName) {
+      const currentDesk = state.desks[deskName];
+      const actionText = currentDesk && currentDesk.active ? `tắt ${deskName}` : `bật ${deskName}`;
+      if (!requireActionPassword(actionText)) return;
+
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
+      desk.active = !desk.active;
+
+      if (!desk.active && desk.queue.length > 0) {
+        const activeOthers = DESKS.filter((n) => n !== deskName && next.desks[n].active);
+        if (activeOthers.length > 0) {
+          const moving = [...desk.queue];
+          desk.queue = [];
+          moving.forEach((item) => {
+            const target = pickDeskForPatientFrom(next, "NEW", null);
+            if (target) {
+              issueTicketToDesk(next, target, item.name, item.type, item.priority, `Tự động chuyển do tắt ${deskName}`, item.barcode || "");
+            }
+          });
+          alert(`Đã tắt ${deskName} và tự động chuyển ${moving.length} bệnh nhân đang chờ sang các bàn đang bật.`);
+        } else {
+          alert(`Đã tắt ${deskName}. Hiện không còn bàn nào khác đang bật để chuyển hàng chờ.`);
         }
       }
 
-      window.promptMovePatient = function (fromDeskName, queueIndex) {
-        if (!requireActionPassword("đổi bàn cho bệnh nhân")) return;
+      commitState(next);
+    }
 
-        const targetOptions = DESKS.filter((d) => d !== fromDeskName && state.desks[d]?.active);
-        if (!targetOptions.length) {
-          alert("Không có bàn khám nào khác đang bật để chuyển bệnh nhân.");
-          return;
-        }
-        const p = state.desks[fromDeskName]?.queue[queueIndex];
-        if (!p) return;
+    function callNextPatient(deskName) {
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
+      if (!desk.queue.length) return;
 
-        const menuText = targetOptions
-          .map((d, i) => `${i + 1}. ${d} (đang chờ: ${state.desks[d].queue.length})`)
-          .join("\n");
+      if (desk.currentCalling) {
+        desk.served.push({
+          ...desk.currentCalling,
+          finishedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+        });
+      }
 
-        const choice = prompt(
-          `Đổi bàn cho #${p.number} — ${p.name} (từ ${fromDeskName})\nNhập số thứ tự bàn muốn chuyển tới:\n\n${menuText}`
-        );
-        if (choice === null) return;
+      const nextPatient = desk.queue.shift();
+      nextPatient.calledAt = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+      desk.currentCalling = nextPatient;
+      commitState(next);
+    }
 
-        const idx = Number(choice.trim()) - 1;
-        if (Number.isInteger(idx) && idx >= 0 && idx < targetOptions.length) {
-          movePatientToDesk(fromDeskName, queueIndex, targetOptions[idx]);
-        } else {
-          alert("Lựa chọn bàn không hợp lệ. Vui lòng nhập đúng số thứ tự trong danh sách.");
-        }
-      };
+    function recallPatientAtDesk(deskName) {
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
 
-      window.toggleDesk = function (deskName) {
-        const currentDesk = state.desks[deskName];
-        const actionText = currentDesk && currentDesk.active ? `tắt ${deskName}` : `bật ${deskName}`;
-        if (!requireActionPassword(actionText)) return;
-
-        const next = normalizeState(state, activeDateKey);
-        const desk = next.desks[deskName];
-        desk.active = !desk.active;
-
-        if (!desk.active && desk.queue.length > 0) {
-          const activeOthers = DESKS.filter((n) => n !== deskName && next.desks[n].active);
-          if (activeOthers.length > 0) {
-            const moving = [...desk.queue];
-            desk.queue = [];
-            moving.forEach((item) => {
-              const target = pickDeskForPatientFrom(next, "NEW", null);
-              if (target) {
-                issueTicketToDesk(
-                  next,
-                  target,
-                  item.name,
-                  item.type,
-                  item.priority,
-                  `Tự động chuyển do tắt ${deskName}`,
-                  item.barcode || "",
-                  item.patientName || ""
-                );
-              }
-            });
-            alert(`Đã tắt ${deskName} và tự động chuyển ${moving.length} bệnh nhân đang chờ sang các bàn đang bật.`);
-          } else {
-            alert(`Đã tắt ${deskName}. Hiện không còn bàn nào khác đang bật để chuyển hàng chờ.`);
-          }
-        }
-
+      if (desk.currentCalling) {
+        desk.currentCalling = {
+          ...desk.currentCalling,
+          recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+        };
         commitState(next);
+        return;
+      }
+
+      if (desk.skipped && desk.skipped.length > 0) {
+        recallSkippedPatient(deskName, 0);
+      }
+    }
+
+    function skipCurrentPatient(deskName) {
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
+      if (!desk.currentCalling) return;
+
+      const skippedPatient = {
+        ...desk.currentCalling,
+        skippedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
+        skipCount: (Number(desk.currentCalling.skipCount) || 0) + 1
       };
+      delete skippedPatient.calledAt;
+      desk.skipped.push(skippedPatient);
 
-      window.callNextPatient = function (deskName) {
-        const next = normalizeState(state, activeDateKey);
-        const desk = next.desks[deskName];
-        if (!desk.queue.length) return;
-
-        if (desk.currentCalling) {
-          desk.served.push({
-            ...desk.currentCalling,
-            finishedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-          });
-        }
-
+      if (desk.queue.length > 0) {
         const nextPatient = desk.queue.shift();
         nextPatient.calledAt = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
         desk.currentCalling = nextPatient;
-        commitState(next);
-        announceCallingTicket(nextPatient, deskName);
-      };
+      } else {
+        desk.currentCalling = null;
+      }
 
-      window.recallPatientAtDesk = function (deskName) {
-        const next = normalizeState(state, activeDateKey);
-        const desk = next.desks[deskName];
+      commitState(next);
+    }
 
-        if (desk.currentCalling) {
-          desk.currentCalling = {
-            ...desk.currentCalling,
-            recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-          };
-          commitState(next);
-          announceCallingTicket(desk.currentCalling, deskName);
-          return;
-        }
+    function recallSkippedPatient(deskName, skippedIndex) {
+      const next = normalizeState(state, activeDateKey);
+      const desk = next.desks[deskName];
+      if (!desk.skipped || !desk.skipped[skippedIndex]) return;
 
-        if (desk.skipped && desk.skipped.length > 0) {
-          window.recallSkippedPatient(deskName, 0);
-        }
-      };
+      const [recalled] = desk.skipped.splice(skippedIndex, 1);
 
-      window.skipCurrentPatient = function (deskName) {
-        const next = normalizeState(state, activeDateKey);
-        const desk = next.desks[deskName];
-        if (!desk.currentCalling) return;
-
-        const skippedPatient = {
-          ...desk.currentCalling,
-          skippedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-          skipCount: (Number(desk.currentCalling.skipCount) || 0) + 1
+      if (desk.currentCalling) {
+        const itemToQueue = {
+          ...recalled,
+          recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
         };
-        delete skippedPatient.calledAt;
-        desk.skipped.push(skippedPatient);
-
-        if (desk.queue.length > 0) {
-          const nextPatient = desk.queue.shift();
-          nextPatient.calledAt = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-          desk.currentCalling = nextPatient;
-          commitState(next);
-          announceCallingTicket(nextPatient, deskName);
+        if (itemToQueue.priority) {
+          desk.queue.unshift(itemToQueue);
         } else {
-          desk.currentCalling = null;
-          commitState(next);
-        }
-      };
-
-      window.recallSkippedPatient = function (deskName, skippedIndex) {
-        const next = normalizeState(state, activeDateKey);
-        const desk = next.desks[deskName];
-        if (!desk.skipped || !desk.skipped[skippedIndex]) return;
-
-        const [recalled] = desk.skipped.splice(skippedIndex, 1);
-
-        if (desk.currentCalling) {
-          const itemToQueue = {
-            ...recalled,
-            recalledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-          };
-          if (itemToQueue.priority) {
-            desk.queue.unshift(itemToQueue);
-          } else {
-            let insertIdx = 0;
-            while (insertIdx < desk.queue.length && desk.queue[insertIdx].priority) {
-              insertIdx += 1;
-            }
-            desk.queue.splice(insertIdx, 0, itemToQueue);
+          let insertIdx = 0;
+          while (insertIdx < desk.queue.length && desk.queue[insertIdx].priority) {
+            insertIdx += 1;
           }
-          commitState(next);
-        } else {
-          const callingNow = {
-            ...recalled,
-            calledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-          };
-          desk.currentCalling = callingNow;
-          commitState(next);
-          announceCallingTicket(callingNow, deskName);
+          desk.queue.splice(insertIdx, 0, itemToQueue);
         }
-      };
-
-      window.onChangeMobileDesk = function (deskName) {
-        if (state.desks[deskName]) {
-          selectedStationDesk = deskName;
-          renderStationView();
-        }
-      };
-
-      function renderPatientBadges(p) {
-        const prioTag = p.priority ? `<span class="tag tag-prio">Ưu tiên</span>` : "";
-        const typeTag = `<span class="tag ${p.type === "NEW" ? "tag-new" : "tag-re"}">${p.type === "NEW" ? "Mới" : "Khám lại"}</span>`;
-        return `${prioTag}${typeTag}`;
+      } else {
+        desk.currentCalling = {
+          ...recalled,
+          calledAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+        };
       }
 
-      function renderReceptionDesks() {
-        const wrap = document.getElementById("reception-desks");
-        if (!wrap) return;
-        wrap.innerHTML = "";
+      commitState(next);
+    }
 
-        DESKS.forEach((name) => {
-          const d = state.desks[name];
-          const prioWaiting = d.queue.filter((x) => x.priority).length;
-          const div = document.createElement("div");
-          div.className = `desk-mini ${d.active ? "" : "off"}`;
-          div.innerHTML = `
-            <div class="desk-header">
-              <span class="desk-name">${escapeHtml(name)}</span>
-              <span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span>
-            </div>
-            <div class="current-num">${d.currentCalling ? "#" + d.currentCalling.number : "--"}</div>
-            <div class="meta">
-              Chờ: <strong>${d.queue.length}</strong>${prioWaiting ? ` (${prioWaiting} ưu tiên)` : ""} • Qua lượt: <strong>${d.skipped.length}</strong><br/>
-              Đã khám: <strong>${d.served.length}</strong> • Số cấp: <strong>${d.lastNumber}</strong>
-            </div>
-            <div style="margin-top:10px;">
-              <button class="btn-sm btn-outline" onclick="toggleDesk('${escapeHtml(name)}')">
-                🔐 ${d.active ? "Tắt bàn" : "Bật bàn"}
-              </button>
-            </div>
-          `;
-          wrap.appendChild(div);
-        });
-      }
+    function renderPatientBadges(p) {
+      const prioTag = p.priority ? `<span class="tag tag-prio">Ưu tiên</span>` : "";
+      const typeTag = `<span class="tag ${p.type === "NEW" ? "tag-new" : "tag-re"}">${p.type === "NEW" ? "Mới" : "Khám lại"}</span>`;
+      return `${prioTag}${typeTag}`;
+    }
 
-      function renderStationView() {
-        const panel = document.getElementById("station-content");
-        if (!panel) return;
+    function renderReceptionDesks() {
+      const wrap = document.getElementById("reception-desks");
+      wrap.innerHTML = "";
 
-        const d = state.desks[selectedStationDesk];
-        if (!d) return;
-        const cur = d.currentCalling;
-        const waitingCount = d.queue.length;
-        const servedCount = d.served.length;
-        const skippedCount = d.skipped.length;
-        const canRecall = Boolean(cur) || skippedCount > 0;
-        const canSkip = Boolean(cur);
-
-        const deskOptionsHtml = DESKS.map((name) => {
-          const item = state.desks[name];
-          return `<option value="${escapeHtml(name)}" ${name === selectedStationDesk ? "selected" : ""}>${escapeHtml(name)} (Chờ: ${item.queue.length}${item.active ? "" : " • Tắt"})</option>`;
-        }).join("");
-
-        const voices = getVietnameseVoices();
-        const activeFixedVoice = resolveFixedFemaleVoice();
-        const voiceOptionsHtml = voices.length
-          ? voices.map((v) => {
-              const key = v.voiceURI || v.name;
-              const isSelected = activeFixedVoice && (activeFixedVoice.voiceURI === v.voiceURI && activeFixedVoice.name === v.name);
-              return `<option value="${escapeHtml(key)}" ${isSelected ? "selected" : ""}>${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`;
-            }).join("")
-          : `<option value="">Giọng nữ mặc định trình duyệt</option>`;
-
-        const queueHtml = d.queue.length
-          ? `<ul class="queue-list">${d.queue.map((p, idx) => `
-              <li class="queue-item ${p.priority ? "priority-row" : ""}">
-                <div>
-                  <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
-                  ${renderPatientBadges(p)}
-                  <div class="meta">Cấp ${p.createdAt}${p.note ? ` • ${escapeHtml(p.note)}` : ""}</div>
-                </div>
-                <div class="queue-actions">
-                  <button type="button" class="btn-sm btn-outline" onclick="promptMovePatient('${escapeHtml(selectedStationDesk)}', ${idx})">🔐 Đổi bàn</button>
-                </div>
-              </li>
-            `).join("")}</ul>`
-          : `<div class="empty">Không có bệnh nhân nào đang chờ.</div>`;
-
-        const skippedHtml = d.skipped.length
-          ? `<ul class="queue-list">${d.skipped.map((p, idx) => `
-              <li class="queue-item">
-                <div>
-                  <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
-                  ${renderPatientBadges(p)}
-                  <div class="meta">Qua lượt lúc ${p.skippedAt || "--:--"}</div>
-                </div>
-                <div class="queue-actions">
-                  <button type="button" class="btn-sm btn-warning-outline" onclick="recallSkippedPatient('${escapeHtml(selectedStationDesk)}', ${idx})">Gọi lại</button>
-                </div>
-              </li>
-            `).join("")}</ul>`
-          : `<div class="empty">Chưa có số qua lượt.</div>`;
-
-        const callingSubText = cur
-          ? `${escapeHtml(cur.name)} ${renderPatientBadges(cur)}${cur.recalledAt ? ` • Gọi lại ${cur.recalledAt}` : ""}`
-          : (d.active ? "Chưa gọi số" : "Bàn đang tắt");
-
-        const connText = isFirebaseConnected ? "Đang kết nối" : "Đang đồng bộ";
-
-        panel.innerHTML = `
-          <div class="mobile-station-shell">
-            <div class="mobile-desk-switchbar">
-              <label for="mobile-desk-select">BÀN TRỰC:</label>
-              <select id="mobile-desk-select" onchange="onChangeMobileDesk(this.value)">
-                ${deskOptionsHtml}
-              </select>
-              <button type="button" class="btn-voice-toggle ${voiceEnabled ? "on" : ""}" onclick="toggleVoiceReadout()">
-                ${voiceEnabled ? "🔊 Loa: Bật" : "🔇 Loa: Tắt"}
-              </button>
-            </div>
-
-            <div class="mobile-voice-bar">
-              <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
-                <span style="font-weight:700;color:#14532d;white-space:nowrap;">Giọng nữ:</span>
-                <select id="fixed-voice-select" onchange="onChangeFixedVoice(this.value)" title="Cố định giọng đọc trên máy">
-                  ${voiceOptionsHtml}
-                </select>
-              </div>
-              <button type="button" class="btn-test-chime" onclick="testChimeAndVoice()">🔔 Thử chuông</button>
-            </div>
-
-            <div class="mobile-banner">
-              <div>
-                <div class="mobile-banner-title">${escapeHtml(selectedStationDesk.toUpperCase())}</div>
-                <div class="mobile-banner-sub">Khoa Răng • ${formatDateVNFromKey(activeDateKey)}</div>
-              </div>
-              <span class="mobile-conn-pill ${isFirebaseConnected ? "ok" : ""}">${connText}</span>
-            </div>
-
-            <div class="mobile-main-box">
-              <div class="mobile-calling-label">ĐANG KHÁM SỐ</div>
-              <div class="mobile-calling-number">${cur ? cur.number : "--"}</div>
-              <div class="mobile-calling-patient">${callingSubText}</div>
-
-              <div class="mobile-stats-strip">
-                <div class="mobile-stat-item">Đang chờ <strong>${waitingCount}</strong></div>
-                <div class="mobile-stat-item">Đã khám <strong>${servedCount}</strong></div>
-                <div class="mobile-stat-item">Qua lượt <strong>${skippedCount}</strong></div>
-              </div>
-            </div>
-
-            <div class="mobile-action-area">
-              <button type="button" class="btn-mobile-call-next" ${!waitingCount ? "disabled" : ""} onclick="callNextPatient('${escapeHtml(selectedStationDesk)}')">
-                GỌI TIẾP
-              </button>
-
-              <div class="mobile-secondary-grid">
-                <button type="button" class="btn-mobile-sub btn-mobile-recall" ${!canRecall ? "disabled" : ""} onclick="recallPatientAtDesk('${escapeHtml(selectedStationDesk)}')">
-                  GỌI LẠI
-                </button>
-                <button type="button" class="btn-mobile-sub btn-mobile-skip" ${!canSkip ? "disabled" : ""} onclick="skipCurrentPatient('${escapeHtml(selectedStationDesk)}')">
-                  QUA LƯỢT
-                </button>
-              </div>
-            </div>
-
-            <div class="mobile-lists-wrap">
-              <div class="mobile-subcard">
-                <h3>Danh sách chờ (${waitingCount})</h3>
-                ${queueHtml}
-              </div>
-
-              <div class="mobile-subcard">
-                <h3>Đã qua lượt / Chờ gọi lại (${skippedCount})</h3>
-                ${skippedHtml}
-              </div>
-            </div>
+      DESKS.forEach((name) => {
+        const d = state.desks[name];
+        const prioWaiting = d.queue.filter((x) => x.priority).length;
+        const div = document.createElement("div");
+        div.className = `desk-mini ${d.active ? "" : "off"}`;
+        div.innerHTML = `
+          <div class="desk-header">
+            <span class="desk-name">${name}</span>
+            <span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span>
+          </div>
+          <div class="current-num">${d.currentCalling ? "#" + d.currentCalling.number : "--"}</div>
+          <div class="meta">
+            Chờ: <strong>${d.queue.length}</strong>${prioWaiting ? ` (${prioWaiting} ưu tiên)` : ""} • Qua lượt: <strong>${d.skipped.length}</strong><br/>
+            Đã khám: <strong>${d.served.length}</strong> • Số cấp: <strong>${d.lastNumber}</strong>
+          </div>
+          <div style="margin-top:10px;">
+            <button class="btn-sm btn-outline" onclick="toggleDesk('${name}')">
+              🔐 ${d.active ? "Tắt bàn" : "Bật bàn"}
+            </button>
           </div>
         `;
+        wrap.appendChild(div);
+      });
+    }
+
+    function renderStationView() {
+      const panel = document.getElementById("station-content");
+      if (!panel) return;
+
+      const d = state.desks[selectedStationDesk];
+      const cur = d.currentCalling;
+      const waitingCount = d.queue.length;
+      const servedCount = d.served.length;
+      const skippedCount = d.skipped.length;
+      const canRecall = Boolean(cur) || skippedCount > 0;
+      const canSkip = Boolean(cur);
+
+      const deskOptionsHtml = DESKS.map((name) => {
+        const item = state.desks[name];
+        return `<option value="${escapeHtml(name)}" ${name === selectedStationDesk ? "selected" : ""}>${escapeHtml(name)} (Chờ: ${item.queue.length}${item.active ? "" : " • Tắt"})</option>`;
+      }).join("");
+
+      const queueHtml = d.queue.length
+        ? `<ul class="queue-list">${d.queue.map((p, idx) => `
+            <li class="queue-item ${p.priority ? "priority-row" : ""}">
+              <div>
+                <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
+                ${renderPatientBadges(p)}
+                <div class="meta">Cấp ${p.createdAt}${p.note ? ` • ${escapeHtml(p.note)}` : ""}</div>
+              </div>
+              <div class="queue-actions">
+                <button type="button" class="btn-sm btn-outline" onclick="promptMovePatient('${selectedStationDesk}', ${idx})">🔐 Đổi bàn</button>
+              </div>
+            </li>
+          `).join("")}</ul>`
+        : `<div class="empty">Không có bệnh nhân nào đang chờ.</div>`;
+
+      const skippedHtml = d.skipped.length
+        ? `<ul class="queue-list">${d.skipped.map((p, idx) => `
+            <li class="queue-item">
+              <div>
+                <strong>#${p.number}</strong> — ${escapeHtml(p.name)}
+                ${renderPatientBadges(p)}
+                <div class="meta">Qua lượt lúc ${p.skippedAt || "--:--"}</div>
+              </div>
+              <div class="queue-actions">
+                <button type="button" class="btn-sm btn-warning-outline" onclick="recallSkippedPatient('${selectedStationDesk}', ${idx})">Gọi lại</button>
+              </div>
+            </li>
+          `).join("")}</ul>`
+        : `<div class="empty">Chưa có số qua lượt.</div>`;
+
+      const callingSubText = cur
+        ? `${escapeHtml(cur.name)} ${renderPatientBadges(cur)}${cur.recalledAt ? ` • Gọi lại ${cur.recalledAt}` : ""}`
+        : (d.active ? "Chưa gọi số" : "Bàn đang tắt");
+
+      const connText = isFirebaseConnected ? "Đang kết nối" : "Đang đồng bộ";
+
+      panel.innerHTML = `
+        <div class="mobile-station-shell">
+          <div class="mobile-desk-switchbar">
+            <label for="mobile-desk-select">BÀN TRỰC:</label>
+            <select id="mobile-desk-select" onchange="onChangeMobileDesk(this.value)">
+              ${deskOptionsHtml}
+            </select>
+          </div>
+
+          <div class="mobile-banner">
+            <div>
+              <div class="mobile-banner-title">${escapeHtml(selectedStationDesk.toUpperCase())}</div>
+              <div class="mobile-banner-sub">Khoa Răng • ${formatDateVNFromKey(activeDateKey)}</div>
+            </div>
+            <span class="mobile-conn-pill ${isFirebaseConnected ? "ok" : ""}">${connText}</span>
+          </div>
+
+          <div class="mobile-main-box">
+            <div class="mobile-calling-label">ĐANG KHÁM SỐ</div>
+            <div class="mobile-calling-number">${cur ? cur.number : "--"}</div>
+            <div class="mobile-calling-patient">${callingSubText}</div>
+
+            <div class="mobile-stats-strip">
+              <div class="mobile-stat-item">Đang chờ <strong>${waitingCount}</strong></div>
+              <div class="mobile-stat-item">Đã khám <strong>${servedCount}</strong></div>
+              <div class="mobile-stat-item">Qua lượt <strong>${skippedCount}</strong></div>
+            </div>
+          </div>
+
+          <div class="mobile-action-area">
+            <button type="button" class="btn-mobile-call-next" ${!waitingCount ? "disabled" : ""} onclick="callNextPatient('${selectedStationDesk}')">
+              GỌI TIẾP
+            </button>
+
+            <div class="mobile-secondary-grid">
+              <button type="button" class="btn-mobile-sub btn-mobile-recall" ${!canRecall ? "disabled" : ""} onclick="recallPatientAtDesk('${selectedStationDesk}')">
+                GỌI LẠI
+              </button>
+              <button type="button" class="btn-mobile-sub btn-mobile-skip" ${!canSkip ? "disabled" : ""} onclick="skipCurrentPatient('${selectedStationDesk}')">
+                QUA LƯỢT
+              </button>
+            </div>
+          </div>
+
+          <div class="mobile-lists-wrap">
+            <div class="mobile-subcard">
+              <h3>Danh sách chờ (${waitingCount})</h3>
+              ${queueHtml}
+            </div>
+
+            <div class="mobile-subcard">
+              <h3>Đã qua lượt / Chờ gọi lại (${skippedCount})</h3>
+              ${skippedHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function onChangeMobileDesk(deskName) {
+      if (state.desks[deskName]) {
+        selectedStationDesk = deskName;
+        renderStationView();
       }
+    }
 
-      function getDayStats(dayState) {
-        const normalized = normalizeState(dayState, dayState?.date || activeDateKey);
-        const perDesk = {};
-        let issuedAll = 0;
-        let priorityAll = 0;
-        let newAll = 0;
-        let returnAll = 0;
-        let servedAll = 0;
-        let waitingAndSkippedAll = 0;
+    function getDayStats(dayState) {
+      const normalized = normalizeState(dayState, dayState?.date || activeDateKey);
+      const perDesk = {};
+      let issuedAll = 0;
+      let priorityAll = 0;
+      let newAll = 0;
+      let returnAll = 0;
+      let servedAll = 0;
+      let waitingAndSkippedAll = 0;
 
-        DESKS.forEach((name) => {
-          const d = normalized.desks[name];
-          const allItems = [
-            ...d.queue,
-            ...d.skipped,
-            ...(d.currentCalling ? [d.currentCalling] : []),
-            ...d.served
-          ];
-          const prioCount = allItems.filter((x) => Boolean(x.priority)).length;
-          const newCount = allItems.filter((x) => x.type === "NEW").length;
-          const returnCount = allItems.filter((x) => x.type === "RETURN").length;
-          const servedCount = d.served.length;
-          const activeOrWaitCount = d.queue.length + d.skipped.length + (d.currentCalling ? 1 : 0);
-          const issuedCount = Math.max(Number(d.lastNumber) || 0, allItems.length);
+      DESKS.forEach((name) => {
+        const d = normalized.desks[name];
+        const allItems = [
+          ...d.queue,
+          ...d.skipped,
+          ...(d.currentCalling ? [d.currentCalling] : []),
+          ...d.served
+        ];
+        const prioCount = allItems.filter((x) => Boolean(x.priority)).length;
+        const newCount = allItems.filter((x) => x.type === "NEW").length;
+        const returnCount = allItems.filter((x) => x.type === "RETURN").length;
+        const servedCount = d.served.length;
+        const activeOrWaitCount = d.queue.length + d.skipped.length + (d.currentCalling ? 1 : 0);
+        const issuedCount = Math.max(Number(d.lastNumber) || 0, allItems.length);
 
-          perDesk[name] = {
-            active: d.active,
-            lastNumber: Number(d.lastNumber) || 0,
-            issuedCount,
-            prioCount,
-            newCount,
-            returnCount,
-            servedCount,
-            waitingCount: d.queue.length,
-            skippedCount: d.skipped.length,
-            activeOrWaitCount,
-            allItems
-          };
-
-          issuedAll += issuedCount;
-          priorityAll += prioCount;
-          newAll += newCount;
-          returnAll += returnCount;
-          servedAll += servedCount;
-          waitingAndSkippedAll += activeOrWaitCount;
-        });
-
-        return {
-          date: normalized.date,
-          perDesk,
-          issuedAll,
-          priorityAll,
-          newAll,
-          returnAll,
-          servedAll,
-          waitingAndSkippedAll
+        perDesk[name] = {
+          active: d.active,
+          lastNumber: Number(d.lastNumber) || 0,
+          issuedCount,
+          prioCount,
+          newCount,
+          returnCount,
+          servedCount,
+          waitingCount: d.queue.length,
+          skippedCount: d.skipped.length,
+          activeOrWaitCount,
+          allItems
         };
-      }
 
-      function collectLocalMonthDays(monthKey) {
-        const map = {};
-        try {
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && k.startsWith("phan_ban_kham_")) {
-              const dateStr = k.replace("phan_ban_kham_", "");
-              if (dateStr.startsWith(monthKey + "-")) {
-                const raw = JSON.parse(localStorage.getItem(k));
-                map[dateStr] = normalizeState(raw, dateStr);
-              }
+        issuedAll += issuedCount;
+        priorityAll += prioCount;
+        newAll += newCount;
+        returnAll += returnCount;
+        servedAll += servedCount;
+        waitingAndSkippedAll += activeOrWaitCount;
+      });
+
+      return {
+        date: normalized.date,
+        perDesk,
+        issuedAll,
+        priorityAll,
+        newAll,
+        returnAll,
+        servedAll,
+        waitingAndSkippedAll
+      };
+    }
+
+    function collectLocalMonthDays(monthKey) {
+      const map = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("phan_ban_kham_")) {
+            const dateStr = k.replace("phan_ban_kham_", "");
+            if (dateStr.startsWith(monthKey + "-")) {
+              const raw = JSON.parse(localStorage.getItem(k));
+              map[dateStr] = normalizeState(raw, dateStr);
             }
           }
-        } catch (e) {}
-        if (monthKey === activeDateKey.slice(0, 7)) {
-          map[activeDateKey] = normalizeState(state, activeDateKey);
         }
-        return map;
+      } catch (e) {}
+      if (monthKey === activeDateKey.slice(0, 7)) {
+        map[activeDateKey] = normalizeState(state, activeDateKey);
+      }
+      return map;
+    }
+
+    async function loadMonthData(monthKey) {
+      const localMap = collectLocalMonthDays(monthKey);
+      if (!useFirebase || !dbRoot) {
+        monthCache[monthKey] = localMap;
+        return localMap;
       }
 
-      async function loadMonthData(monthKey) {
-        const localMap = collectLocalMonthDays(monthKey);
-        if (!useFirebase || !dbRoot) {
-          monthCache[monthKey] = localMap;
-          return localMap;
-        }
-
-        try {
-          const snap = await dbRoot
-            .orderByKey()
-            .startAt(`${monthKey}-01`)
-            .endAt(`${monthKey}-31`)
-            .once("value");
-          const val = snap.val() || {};
-          const merged = { ...localMap };
-          Object.keys(val).forEach((dateStr) => {
-            merged[dateStr] = normalizeState(val[dateStr], dateStr);
-            saveLocal(dateStr, merged[dateStr]);
-          });
-          monthCache[monthKey] = merged;
-          return merged;
-        } catch (err) {
-          console.error(err);
-          monthCache[monthKey] = localMap;
-          return localMap;
-        }
+      try {
+        const snap = await dbRoot
+          .orderByKey()
+          .startAt(`${monthKey}-01`)
+          .endAt(`${monthKey}-31`)
+          .once("value");
+        const val = snap.val() || {};
+        const merged = { ...localMap };
+        Object.keys(val).forEach((dateStr) => {
+          merged[dateStr] = normalizeState(val[dateStr], dateStr);
+          saveLocal(dateStr, merged[dateStr]);
+        });
+        monthCache[monthKey] = merged;
+        return merged;
+      } catch (err) {
+        console.error(err);
+        monthCache[monthKey] = localMap;
+        return localMap;
       }
+    }
 
-      function renderDaySummary(targetDateKey) {
-        const targetState =
-          targetDateKey === activeDateKey
-            ? normalizeState(state, activeDateKey)
-            : (monthCache[targetDateKey.slice(0, 7)]?.[targetDateKey] || loadLocal(targetDateKey));
+    function renderDaySummary(targetDateKey) {
+      const targetState =
+        targetDateKey === activeDateKey
+          ? normalizeState(state, activeDateKey)
+          : (monthCache[targetDateKey.slice(0, 7)]?.[targetDateKey] || loadLocal(targetDateKey));
 
-        const stats = getDayStats(targetState);
-        const tbody = document.getElementById("summary-tbody");
-        if (!tbody) return;
-        tbody.innerHTML = "";
+      const stats = getDayStats(targetState);
+      const tbody = document.getElementById("summary-tbody");
+      tbody.innerHTML = "";
+
+      DESKS.forEach((name) => {
+        const d = stats.perDesk[name];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${name}</strong></td>
+          <td><span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span></td>
+          <td><strong>${d.issuedCount}</strong> <span class="meta">(Số cuối: #${d.lastNumber})</span></td>
+          <td><strong>${d.prioCount}</strong></td>
+          <td>${d.newCount} mới / ${d.returnCount} lại</td>
+          <td>${d.servedCount}</td>
+          <td>${d.waitingCount} chờ / ${d.skippedCount} qua lượt</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const totalRow = document.createElement("tr");
+      totalRow.style.background = "#f1f5f9";
+      totalRow.innerHTML = `
+        <td><strong>TỔNG CỘNG</strong></td>
+        <td>—</td>
+        <td><strong>${stats.issuedAll}</strong></td>
+        <td><strong>${stats.priorityAll}</strong></td>
+        <td><strong>${stats.newAll} mới / ${stats.returnAll} lại</strong></td>
+        <td><strong>${stats.servedAll}</strong></td>
+        <td><strong>${stats.waitingAndSkippedAll}</strong></td>
+      `;
+      tbody.appendChild(totalRow);
+
+      document.getElementById("summary-subtitle").textContent =
+        `Ngày ${formatDateVNFromKey(targetDateKey)} • Tổng số cấp: ${stats.issuedAll} • Ưu tiên: ${stats.priorityAll} • Đã khám xong: ${stats.servedAll}`;
+    }
+
+    async function renderMonthSummary(monthKey) {
+      monthHistoryNoteEl.style.display = "block";
+      monthHistoryNoteEl.textContent = `Đang tổng hợp dữ liệu tháng ${monthKey}...`;
+
+      const map = await loadMonthData(monthKey);
+      const dateKeys = Object.keys(map).sort();
+
+      const deskTotals = {};
+      DESKS.forEach((name) => {
+        deskTotals[name] = {
+          activeDays: 0,
+          issuedCount: 0,
+          prioCount: 0,
+          newCount: 0,
+          returnCount: 0,
+          servedCount: 0,
+          waitingAndSkipped: 0
+        };
+      });
+
+      let grandIssued = 0;
+      let grandPrio = 0;
+      let grandNew = 0;
+      let grandReturn = 0;
+      let grandServed = 0;
+      let grandWaitSkip = 0;
+
+      dateKeys.forEach((dk) => {
+        const s = getDayStats(map[dk]);
+        grandIssued += s.issuedAll;
+        grandPrio += s.priorityAll;
+        grandNew += s.newAll;
+        grandReturn += s.returnAll;
+        grandServed += s.servedAll;
+        grandWaitSkip += s.waitingAndSkippedAll;
 
         DESKS.forEach((name) => {
-          const d = stats.perDesk[name];
-          const tr = document.createElement("tr");
-          tr.innerHTML = `
-            <td><strong>${name}</strong></td>
-            <td><span class="badge ${d.active ? "badge-on" : "badge-off"}">${d.active ? "Đang bật" : "Đã tắt"}</span></td>
-            <td><strong>${d.issuedCount}</strong> <span class="meta">(Số cuối: #${d.lastNumber})</span></td>
-            <td><strong>${d.prioCount}</strong></td>
-            <td>${d.newCount} mới / ${d.returnCount} lại</td>
-            <td>${d.servedCount}</td>
-            <td>${d.waitingCount} chờ / ${d.skippedCount} qua lượt</td>
-          `;
-          tbody.appendChild(tr);
+          const d = s.perDesk[name];
+          if (d.issuedCount > 0 || d.active) deskTotals[name].activeDays += 1;
+          deskTotals[name].issuedCount += d.issuedCount;
+          deskTotals[name].prioCount += d.prioCount;
+          deskTotals[name].newCount += d.newCount;
+          deskTotals[name].returnCount += d.returnCount;
+          deskTotals[name].servedCount += d.servedCount;
+          deskTotals[name].waitingAndSkipped += d.activeOrWaitCount;
         });
+      });
 
-        const totalRow = document.createElement("tr");
-        totalRow.style.background = "#f1f5f9";
-        totalRow.innerHTML = `
-          <td><strong>TỔNG CỘNG</strong></td>
-          <td>—</td>
-          <td><strong>${stats.issuedAll}</strong></td>
-          <td><strong>${stats.priorityAll}</strong></td>
-          <td><strong>${stats.newAll} mới / ${stats.returnAll} lại</strong></td>
-          <td><strong>${stats.servedAll}</strong></td>
-          <td><strong>${stats.waitingAndSkippedAll}</strong></td>
+      const tbody = document.getElementById("summary-tbody");
+      tbody.innerHTML = "";
+
+      DESKS.forEach((name) => {
+        const t = deskTotals[name];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${name}</strong></td>
+          <td><span class="meta">${t.activeDays} ngày có dữ liệu</span></td>
+          <td><strong>${t.issuedCount}</strong></td>
+          <td><strong>${t.prioCount}</strong></td>
+          <td>${t.newCount} mới / ${t.returnCount} lại</td>
+          <td>${t.servedCount}</td>
+          <td>${t.waitingAndSkipped}</td>
         `;
-        tbody.appendChild(totalRow);
+        tbody.appendChild(tr);
+      });
 
-        document.getElementById("summary-subtitle").textContent =
-          `Ngày ${formatDateVNFromKey(targetDateKey)} • Tổng số cấp: ${stats.issuedAll} • Ưu tiên: ${stats.priorityAll} • Đã khám xong: ${stats.servedAll}`;
+      const totalRow = document.createElement("tr");
+      totalRow.style.background = "#f1f5f9";
+      totalRow.innerHTML = `
+        <td><strong>TỔNG CỘNG THÁNG</strong></td>
+        <td><strong>${dateKeys.length} ngày</strong></td>
+        <td><strong>${grandIssued}</strong></td>
+        <td><strong>${grandPrio}</strong></td>
+        <td><strong>${grandNew} mới / ${grandReturn} lại</strong></td>
+        <td><strong>${grandServed}</strong></td>
+        <td><strong>${grandWaitSkip}</strong></td>
+      `;
+      tbody.appendChild(totalRow);
+
+      document.getElementById("summary-subtitle").textContent =
+        `Tháng ${monthKey} (${dateKeys.length} ngày lưu trữ) • Tổng lượt cấp: ${grandIssued} • Ưu tiên: ${grandPrio} • Đã khám xong: ${grandServed}`;
+
+      monthHistoryNoteEl.textContent = dateKeys.length
+        ? `Đã tổng hợp ${dateKeys.length} ngày (${dateKeys[0]} → ${dateKeys[dateKeys.length - 1]}). Bấm "Xuất Excel (.xlsx)" để tải báo cáo cuối tháng.`
+        : `Chưa có dữ liệu lưu trữ nào cho tháng ${monthKey}.`;
+    }
+
+    function renderSummary() {
+      const mode = summaryModeEl.value;
+      if (mode === "month") {
+        dayFilterWrapEl.style.display = "none";
+        monthFilterWrapEl.style.display = "inline-flex";
+        monthFilterWrapEl.style.alignItems = "center";
+        monthFilterWrapEl.style.gap = "6px";
+        const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
+        renderMonthSummary(mKey);
+      } else {
+        dayFilterWrapEl.style.display = "inline-flex";
+        dayFilterWrapEl.style.alignItems = "center";
+        dayFilterWrapEl.style.gap = "6px";
+        monthFilterWrapEl.style.display = "none";
+        monthHistoryNoteEl.style.display = "none";
+        const dKey = summaryDatePickerEl.value || activeDateKey;
+        renderDaySummary(dKey);
+      }
+    }
+
+    summaryModeEl.addEventListener("change", renderSummary);
+    summaryDatePickerEl.addEventListener("change", renderSummary);
+    document.getElementById("btn-load-month").addEventListener("click", () => {
+      const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
+      delete monthCache[mKey];
+      renderMonthSummary(mKey);
+    });
+
+    document.getElementById("btn-export-excel").addEventListener("click", async () => {
+      if (typeof XLSX === "undefined") {
+        alert("Không tải được thư viện xuất Excel. Vui lòng kiểm tra kết nối mạng.");
+        return;
       }
 
-      async function renderMonthSummary(monthKey) {
-        monthHistoryNoteEl.style.display = "block";
-        monthHistoryNoteEl.textContent = `Đang tổng hợp dữ liệu tháng ${monthKey}...`;
+      const mode = summaryModeEl.value;
+      const wb = XLSX.utils.book_new();
 
-        const map = await loadMonthData(monthKey);
+      if (mode === "month") {
+        const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
+        const map = await loadMonthData(mKey);
         const dateKeys = Object.keys(map).sort();
 
-        const deskTotals = {};
-        DESKS.forEach((name) => {
-          deskTotals[name] = {
-            activeDays: 0,
-            issuedCount: 0,
-            prioCount: 0,
-            newCount: 0,
-            returnCount: 0,
-            servedCount: 0,
-            waitingAndSkipped: 0
-          };
-        });
+        const monthlyDeskRows = [];
+        const dailyOverviewRows = [];
 
-        let grandIssued = 0;
-        let grandPrio = 0;
-        let grandNew = 0;
-        let grandReturn = 0;
-        let grandServed = 0;
-        let grandWaitSkip = 0;
+        const deskAgg = {};
+        DESKS.forEach((name) => {
+          deskAgg[name] = { issued: 0, prio: 0, newP: 0, returnP: 0, served: 0, waitSkip: 0 };
+        });
 
         dateKeys.forEach((dk) => {
           const s = getDayStats(map[dk]);
-          grandIssued += s.issuedAll;
-          grandPrio += s.priorityAll;
-          grandNew += s.newAll;
-          grandReturn += s.returnAll;
-          grandServed += s.servedAll;
-          grandWaitSkip += s.waitingAndSkippedAll;
+          dailyOverviewRows.push({
+            "Ngày": formatDateVNFromKey(dk),
+            "Mã ngày": dk,
+            "Tổng lượt cấp": s.issuedAll,
+            "BN ưu tiên": s.priorityAll,
+            "Bệnh nhân mới": s.newAll,
+            "Khám lại": s.returnAll,
+            "Đã khám xong": s.servedAll,
+            "Đang chờ / Qua lượt": s.waitingAndSkippedAll
+          });
 
           DESKS.forEach((name) => {
             const d = s.perDesk[name];
-            if (d.issuedCount > 0 || d.active) deskTotals[name].activeDays += 1;
-            deskTotals[name].issuedCount += d.issuedCount;
-            deskTotals[name].prioCount += d.prioCount;
-            deskTotals[name].newCount += d.newCount;
-            deskTotals[name].returnCount += d.returnCount;
-            deskTotals[name].servedCount += d.servedCount;
-            deskTotals[name].waitingAndSkipped += d.activeOrWaitCount;
+            deskAgg[name].issued += d.issuedCount;
+            deskAgg[name].prio += d.prioCount;
+            deskAgg[name].newP += d.newCount;
+            deskAgg[name].returnP += d.returnCount;
+            deskAgg[name].served += d.servedCount;
+            deskAgg[name].waitSkip += d.activeOrWaitCount;
           });
         });
-
-        const tbody = document.getElementById("summary-tbody");
-        if (!tbody) return;
-        tbody.innerHTML = "";
 
         DESKS.forEach((name) => {
-          const t = deskTotals[name];
-          const tr = document.createElement("tr");
-          tr.innerHTML = `
-            <td><strong>${name}</strong></td>
-            <td><span class="meta">${t.activeDays} ngày có dữ liệu</span></td>
-            <td><strong>${t.issuedCount}</strong></td>
-            <td><strong>${t.prioCount}</strong></td>
-            <td>${t.newCount} mới / ${t.returnCount} lại</td>
-            <td>${t.servedCount}</td>
-            <td>${t.waitingAndSkipped}</td>
-          `;
-          tbody.appendChild(tr);
-        });
-
-        const totalRow = document.createElement("tr");
-        totalRow.style.background = "#f1f5f9";
-        totalRow.innerHTML = `
-          <td><strong>TỔNG CỘNG THÁNG</strong></td>
-          <td><strong>${dateKeys.length} ngày</strong></td>
-          <td><strong>${grandIssued}</strong></td>
-          <td><strong>${grandPrio}</strong></td>
-          <td><strong>${grandNew} mới / ${grandReturn} lại</strong></td>
-          <td><strong>${grandServed}</strong></td>
-          <td><strong>${grandWaitSkip}</strong></td>
-        `;
-        tbody.appendChild(totalRow);
-
-        document.getElementById("summary-subtitle").textContent =
-          `Tháng ${monthKey} (${dateKeys.length} ngày lưu trữ) • Tổng lượt cấp: ${grandIssued} • Ưu tiên: ${grandPrio} • Đã khám xong: ${grandServed}`;
-
-        monthHistoryNoteEl.textContent = dateKeys.length
-          ? `Đã tổng hợp ${dateKeys.length} ngày (${dateKeys[0]} → ${dateKeys[dateKeys.length - 1]}). Bấm "Xuất Excel (.xlsx)" để tải báo cáo cuối tháng.`
-          : `Chưa có dữ liệu lưu trữ nào cho tháng ${monthKey}.`;
-      }
-
-      function renderSummary() {
-        const mode = summaryModeEl.value;
-        if (mode === "month") {
-          dayFilterWrapEl.style.display = "none";
-          monthFilterWrapEl.style.display = "inline-flex";
-          monthFilterWrapEl.style.alignItems = "center";
-          monthFilterWrapEl.style.gap = "6px";
-          const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
-          renderMonthSummary(mKey);
-        } else {
-          dayFilterWrapEl.style.display = "inline-flex";
-          dayFilterWrapEl.style.alignItems = "center";
-          dayFilterWrapEl.style.gap = "6px";
-          monthFilterWrapEl.style.display = "none";
-          monthHistoryNoteEl.style.display = "none";
-          const dKey = summaryDatePickerEl.value || activeDateKey;
-          renderDaySummary(dKey);
-        }
-      }
-
-      summaryModeEl.addEventListener("change", renderSummary);
-      summaryDatePickerEl.addEventListener("change", renderSummary);
-      document.getElementById("btn-load-month").addEventListener("click", () => {
-        const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
-        delete monthCache[mKey];
-        renderMonthSummary(mKey);
-      });
-
-      document.getElementById("btn-export-excel").addEventListener("click", async () => {
-        if (typeof XLSX === "undefined") {
-          alert("Không tải được thư viện xuất Excel. Vui lòng kiểm tra kết nối mạng.");
-          return;
-        }
-
-        const mode = summaryModeEl.value;
-        const wb = XLSX.utils.book_new();
-
-        if (mode === "month") {
-          const mKey = summaryMonthPickerEl.value || getCurrentMonthKey();
-          const map = await loadMonthData(mKey);
-          const dateKeys = Object.keys(map).sort();
-
-          const monthlyDeskRows = [];
-          const dailyOverviewRows = [];
-
-          const deskAgg = {};
-          DESKS.forEach((name) => {
-            deskAgg[name] = { issued: 0, prio: 0, newP: 0, returnP: 0, served: 0, waitSkip: 0 };
-          });
-
-          dateKeys.forEach((dk) => {
-            const s = getDayStats(map[dk]);
-            dailyOverviewRows.push({
-              "Ngày": formatDateVNFromKey(dk),
-              "Mã ngày": dk,
-              "Tổng lượt cấp": s.issuedAll,
-              "BN ưu tiên": s.priorityAll,
-              "Bệnh nhân mới": s.newAll,
-              "Khám lại": s.returnAll,
-              "Đã khám xong": s.servedAll,
-              "Đang chờ / Qua lượt": s.waitingAndSkippedAll
-            });
-
-            DESKS.forEach((name) => {
-              const d = s.perDesk[name];
-              deskAgg[name].issued += d.issuedCount;
-              deskAgg[name].prio += d.prioCount;
-              deskAgg[name].newP += d.newCount;
-              deskAgg[name].returnP += d.returnCount;
-              deskAgg[name].served += d.servedCount;
-              deskAgg[name].waitSkip += d.activeOrWaitCount;
-            });
-          });
-
-          DESKS.forEach((name) => {
-            const a = deskAgg[name];
-            monthlyDeskRows.push({
-              "Tháng": mKey,
-              "Bàn khám": name,
-              "Tổng lượt cấp tháng": a.issued,
-              "BN ưu tiên": a.prio,
-              "Bệnh nhân mới": a.newP,
-              "Khám lại": a.returnP,
-              "Đã khám xong": a.served,
-              "Đang chờ / Qua lượt": a.waitSkip
-            });
-          });
-
-          const wsMonthDesk = XLSX.utils.json_to_sheet(
-            monthlyDeskRows.length ? monthlyDeskRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu tháng này" }]
-          );
-          XLSX.utils.book_append_sheet(wb, wsMonthDesk, "TongHopTheoBan");
-
-          const wsDaily = XLSX.utils.json_to_sheet(
-            dailyOverviewRows.length ? dailyOverviewRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu từng ngày" }]
-          );
-          XLSX.utils.book_append_sheet(wb, wsDaily, "ChiTietTungNgay");
-
-          XLSX.writeFile(wb, `Tong-Ket-Thang-Khoa-Rang-${mKey}.xlsx`);
-          return;
-        }
-
-        const dKey = summaryDatePickerEl.value || activeDateKey;
-        const targetState =
-          dKey === activeDateKey
-            ? normalizeState(state, activeDateKey)
-            : (monthCache[dKey.slice(0, 7)]?.[dKey] || loadLocal(dKey));
-
-        const rows = [];
-        DESKS.forEach((name) => {
-          const d = targetState.desks[name];
-          const allItems = [
-            ...d.served.map((x) => ({ ...x, status: "Đã khám" })),
-            ...(d.currentCalling ? [{ ...d.currentCalling, status: "Đang khám" }] : []),
-            ...d.queue.map((x) => ({ ...x, status: "Đang chờ" })),
-            ...d.skipped.map((x) => ({ ...x, status: "Đã qua lượt" }))
-          ].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
-
-          allItems.forEach((item) => {
-            rows.push({
-              "Ngày": formatDateVNFromKey(dKey),
-              "Bàn khám": name,
-              "Số thứ tự bàn": item.number,
-              "Mã barcode": item.barcode || "",
-              "Tên / Mã hiển thị": item.name,
-              "Ưu tiên": item.priority ? "Có" : "Không",
-              "Loại bệnh nhân": item.type === "NEW" ? "Bệnh nhân mới" : "Khám lại",
-              "Trạng thái": item.status,
-              "Giờ cấp số": item.createdAt || "",
-              "Giờ gọi": item.calledAt || "",
-              "Giờ qua lượt": item.skippedAt || "",
-              "Giờ hoàn tất": item.finishedAt || "",
-              "Ghi chú": item.note || ""
-            });
+          const a = deskAgg[name];
+          monthlyDeskRows.push({
+            "Tháng": mKey,
+            "Bàn khám": name,
+            "Tổng lượt cấp tháng": a.issued,
+            "BN ưu tiên": a.prio,
+            "Bệnh nhân mới": a.newP,
+            "Khám lại": a.returnP,
+            "Đã khám xong": a.served,
+            "Đang chờ / Qua lượt": a.waitSkip
           });
         });
 
-        if (!rows.length) {
+        const wsMonthDesk = XLSX.utils.json_to_sheet(
+          monthlyDeskRows.length ? monthlyDeskRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu tháng này" }]
+        );
+        XLSX.utils.book_append_sheet(wb, wsMonthDesk, "TongHopTheoBan");
+
+        const wsDaily = XLSX.utils.json_to_sheet(
+          dailyOverviewRows.length ? dailyOverviewRows : [{ "Tháng": mKey, "Ghi chú": "Chưa có dữ liệu từng ngày" }]
+        );
+        XLSX.utils.book_append_sheet(wb, wsDaily, "ChiTietTungNgay");
+
+        XLSX.writeFile(wb, `Tong-Ket-Thang-Khoa-Rang-${mKey}.xlsx`);
+        return;
+      }
+
+      const dKey = summaryDatePickerEl.value || activeDateKey;
+      const targetState =
+        dKey === activeDateKey
+          ? normalizeState(state, activeDateKey)
+          : (monthCache[dKey.slice(0, 7)]?.[dKey] || loadLocal(dKey));
+
+      const rows = [];
+      DESKS.forEach((name) => {
+        const d = targetState.desks[name];
+        const allItems = [
+          ...d.served.map((x) => ({ ...x, status: "Đã khám" })),
+          ...(d.currentCalling ? [{ ...d.currentCalling, status: "Đang khám" }] : []),
+          ...d.queue.map((x) => ({ ...x, status: "Đang chờ" })),
+          ...d.skipped.map((x) => ({ ...x, status: "Đã qua lượt" }))
+        ].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+
+        allItems.forEach((item) => {
           rows.push({
             "Ngày": formatDateVNFromKey(dKey),
-            "Ghi chú": "Chưa có dữ liệu bệnh nhân ngày này"
+            "Bàn khám": name,
+            "Số thứ tự bàn": item.number,
+            "Mã barcode": item.barcode || "",
+            "Tên / Mã hiển thị": item.name,
+            "Ưu tiên": item.priority ? "Có" : "Không",
+            "Loại bệnh nhân": item.type === "NEW" ? "Bệnh nhân mới" : "Khám lại",
+            "Trạng thái": item.status,
+            "Giờ cấp số": item.createdAt || "",
+            "Giờ gọi": item.calledAt || "",
+            "Giờ qua lượt": item.skippedAt || "",
+            "Giờ hoàn tất": item.finishedAt || "",
+            "Ghi chú": item.note || ""
           });
-        }
-
-        const ws = XLSX.utils.json_to_sheet(rows);
-        XLSX.utils.book_append_sheet(wb, ws, "TongKetPhanBan");
-        XLSX.writeFile(wb, `Phan-Ban-Kham-Khoa-Rang-${dKey}.xlsx`);
+        });
       });
 
-      document.getElementById("btn-reset-day").addEventListener("click", () => {
-        switchToRealTimeDayIfChanged();
-        if (!requireActionPassword(`reset dữ liệu ngày ${formatDateVNFromKey(activeDateKey)}`)) return;
-        const ok = confirm(`Bạn có chắc muốn RESET toàn bộ số thứ tự và hàng chờ của ngày ${formatDateVNFromKey(activeDateKey)} không?`);
-        if (!ok) return;
-        const fresh = createInitialDayState(activeDateKey);
-        commitState(fresh);
-        document.getElementById("last-ticket").style.display = "none";
-      });
-
-      function renderAll() {
-        updateDateDisplay();
-        renderReceptionDesks();
-        renderStationView();
-        renderSummary();
+      if (!rows.length) {
+        rows.push({
+          "Ngày": formatDateVNFromKey(dKey),
+          "Ghi chú": "Chưa có dữ liệu bệnh nhân ngày này"
+        });
       }
 
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        const handleVoicesChanged = () => {
-          const fixed = resolveFixedFemaleVoice();
-          if (fixed && !selectedVoiceURI) {
-            selectedVoiceURI = fixed.voiceURI || fixed.name || "";
-            try {
-              localStorage.setItem("phan_ban_kham_voice_uri", selectedVoiceURI);
-            } catch (e) {}
-          }
-          renderStationView();
-        };
-        if (window.speechSynthesis.onvoiceschanged !== undefined) {
-          window.speechSynthesis.onvoiceschanged = handleVoicesChanged;
-        }
-        setTimeout(handleVoicesChanged, 250);
-      }
+      const ws = XLSX.utils.json_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, "TongKetPhanBan");
+      XLSX.writeFile(wb, `Phan-Ban-Kham-Khoa-Rang-${dKey}.xlsx`);
+    });
 
-      setInterval(() => {
-        switchToRealTimeDayIfChanged();
-      }, 30000);
+    document.getElementById("btn-reset-day").addEventListener("click", () => {
+      switchToRealTimeDayIfChanged();
+      if (!requireActionPassword(`reset dữ liệu ngày ${formatDateVNFromKey(activeDateKey)}`)) return;
+      const ok = confirm(`Bạn có chắc muốn RESET toàn bộ số thứ tự và hàng chờ của ngày ${formatDateVNFromKey(activeDateKey)} không?`);
+      if (!ok) return;
+      const fresh = createInitialDayState(activeDateKey);
+      commitState(fresh);
+      document.getElementById("last-ticket").style.display = "none";
+    });
 
-      document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) {
-          switchToRealTimeDayIfChanged();
-        }
-      });
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
+    function renderAll() {
       updateDateDisplay();
-      renderAll();
-      initFirebase();
-      focusScanInputIfReceptionActive();
-    })();
+      renderReceptionDesks();
+      renderStationView();
+      renderSummary();
+    }
+
+    setInterval(() => {
+      switchToRealTimeDayIfChanged();
+    }, 30000);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        switchToRealTimeDayIfChanged();
+      }
+    });
+
+    updateDateDisplay();
+    initFirebase();
+    focusScanInputIfReceptionActive();
   </script>
 </body>
 </html>
