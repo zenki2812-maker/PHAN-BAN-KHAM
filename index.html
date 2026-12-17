@@ -38,6 +38,61 @@
       color: var(--text);
     }
 
+    /* MÀN HÌNH ĐĂNG NHẬP KHI MỞ LINK */
+    .gate-screen {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #115e59 0%, #0f172a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 2000;
+    }
+
+    .gate-screen.hidden {
+      display: none;
+    }
+
+    .gate-card {
+      width: 100%;
+      max-width: 390px;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 24px 22px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.35);
+      border: 1px solid #e2e8f0;
+    }
+
+    .gate-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .gate-header h2 {
+      margin: 0;
+      font-size: 18px;
+      color: var(--primary-dark);
+    }
+
+    .gate-header .meta {
+      margin-top: 2px;
+    }
+
+    .gate-error {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      display: none;
+    }
+
     header {
       background: var(--primary);
       color: #fff;
@@ -126,7 +181,7 @@
     .nav-btn:hover { background: rgba(255,255,255,0.28); }
     .nav-btn.active { background: #fff; color: var(--primary-dark); }
 
-    .btn-mode-switch {
+    .btn-logout {
       border: 1px solid rgba(255,255,255,0.45);
       background: rgba(15, 23, 42, 0.25);
       color: #fff;
@@ -138,14 +193,8 @@
       transition: 0.15s;
     }
 
-    .btn-mode-switch:hover {
+    .btn-logout:hover {
       background: rgba(15, 23, 42, 0.45);
-    }
-
-    .btn-mode-switch.station-locked {
-      background: #fef3c7;
-      color: #92400e;
-      border-color: #fcd34d;
     }
 
     .container {
@@ -424,45 +473,6 @@
       font-size: 12px;
       color: var(--muted);
       line-height: 1.5;
-    }
-
-    /* MODAL ĐĂNG NHẬP CHẾ ĐỘ BÀN KHÁM */
-    .station-login-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.65);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 999;
-    }
-
-    .station-login-backdrop.open {
-      display: flex;
-    }
-
-    .station-login-card {
-      width: 100%;
-      max-width: 390px;
-      background: #ffffff;
-      border-radius: 14px;
-      padding: 20px;
-      border: 1px solid var(--border);
-      box-shadow: 0 16px 36px rgba(15, 23, 42, 0.28);
-    }
-
-    .station-login-card h3 {
-      margin: 0 0 6px;
-      font-size: 18px;
-      color: var(--clinic-green-dark);
-    }
-
-    .station-login-actions {
-      display: flex;
-      gap: 10px;
-      justify-content: flex-end;
-      margin-top: 6px;
     }
 
     /* GIAO DIỆN 2. BÀN KHÁM TỐI ƯU ĐIỆN THOẠI */
@@ -862,6 +872,27 @@
   </style>
 </head>
 <body>
+  <!-- MÀN HÌNH ĐĂNG NHẬP NGAY KHI MỞ TRANG -->
+  <div id="entry-login-screen" class="gate-screen">
+    <div class="gate-card">
+      <div class="gate-header">
+        <img src="./logo.jpg" alt="Logo Bệnh viện" class="hospital-logo" onerror="this.style.display='none';" />
+        <div>
+          <h2>PHÂN BÀN KHÁM KHOA RĂNG</h2>
+          <div class="meta">Nhập mật khẩu để vào hệ thống</div>
+        </div>
+      </div>
+
+      <div id="gate-error" class="gate-error">Mật khẩu không đúng. Vui lòng nhập lại!</div>
+
+      <form id="entry-login-form">
+        <label for="entry-password">Mật khẩu truy cập</label>
+        <input type="password" id="entry-password" placeholder="Nhập mật khẩu..." autocomplete="current-password" required />
+        <button type="submit" class="btn-primary">Đăng nhập</button>
+      </form>
+    </div>
+  </div>
+
   <header>
     <div class="brand-header">
       <img src="./logo.jpg" alt="Logo Bệnh viện" class="hospital-logo" onerror="this.style.display='none';" />
@@ -875,31 +906,9 @@
       <button id="nav-btn-reception" class="nav-btn active" data-view="reception">1. Tiếp đón</button>
       <button id="nav-btn-station" class="nav-btn" data-view="station">2. Bàn khám</button>
       <button id="nav-btn-summary" class="nav-btn" data-view="summary">3. Tổng kết</button>
-      <button id="btn-station-mode-toggle" type="button" class="btn-mode-switch" onclick="onClickStationModeButton()">🔐 Chế độ Bàn khám</button>
+      <button type="button" class="btn-logout" onclick="logoutToEntryScreen()">🚪 Đổi mật khẩu</button>
     </div>
   </header>
-
-  <!-- MODAL ĐĂNG NHẬP CHẾ ĐỘ BÀN KHÁM (1 LẦN ĐĂNG NHẬP VÀO HẾT CÁC BÀN, ẨN PHẦN 1 & 3) -->
-  <div id="station-login-modal" class="station-login-backdrop" role="dialog" aria-modal="true" aria-labelledby="station-login-title">
-    <div class="station-login-card">
-      <h3 id="station-login-title">Đăng nhập máy Bàn khám</h3>
-      <div class="meta" style="margin-bottom:12px;">
-        Đăng nhập 1 lần để sử dụng toàn bộ các bàn khám và ẩn phần 1. Tiếp đón, 3. Tổng kết.
-      </div>
-      <form id="station-login-form">
-        <label for="station-initial-desk">Bàn khám mở đầu tiên</label>
-        <select id="station-initial-desk"></select>
-
-        <label for="station-login-password">Mật khẩu Bàn khám</label>
-        <input type="password" id="station-login-password" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
-
-        <div class="station-login-actions">
-          <button type="button" class="btn-sm btn-outline" onclick="closeStationLoginModal()">Hủy</button>
-          <button type="submit" class="btn-sm btn-success">Vào Bàn khám</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <div class="container">
     <div id="firebase-notice" class="notice-box" style="display:none;"></div>
@@ -1017,8 +1026,9 @@
 
   <script>
     (function () {
+      const FULL_ACCESS_PASSWORD = "1951";     // Mật khẩu mở đủ 3 phần (Tiếp đón / Bàn khám / Tổng kết)
+      const STATION_ONLY_PASSWORD = "Rang108";  // Mật khẩu chỉ mở phần 2. Bàn khám (ẩn phần 1 và 3)
       const ACTION_PASSWORD = "1951";
-      const STATION_LOGIN_PASSWORD = "Rang108"; // Mật khẩu đăng nhập 1 lần cho máy Bàn khám
       const PTTT_THRESHOLD_MS = 20 * 60 * 1000;
       const PTTT_SKIP_NEW_QUOTA = 2;
 
@@ -1062,34 +1072,39 @@
         appId: "1:849201756310:web:9c8b7a6f5e4d3c2b1a0987"
       };
 
-      let isStationOnlyMode = false;
+      // role: null (chưa đăng nhập) | "full" (pass 1951) | "station" (pass Rang108)
+      let currentRole = null;
       try {
-        isStationOnlyMode = sessionStorage.getItem("phan_ban_kham_station_only") === "1";
+        const savedRole = sessionStorage.getItem("phan_ban_kham_role");
+        if (savedRole === "full" || savedRole === "station") {
+          currentRole = savedRole;
+        }
       } catch (e) {}
 
-      function setStationOnlyMode(enabled) {
-        isStationOnlyMode = Boolean(enabled);
-        try {
-          if (isStationOnlyMode) {
-            sessionStorage.setItem("phan_ban_kham_station_only", "1");
-          } else {
-            sessionStorage.removeItem("phan_ban_kham_station_only");
-          }
-        } catch (e) {}
-        applyRoleVisibilityAndView();
-      }
-
-      function applyRoleVisibilityAndView() {
+      function applyRoleGate() {
+        const gateEl = document.getElementById("entry-login-screen");
+        const passEl = document.getElementById("entry-password");
+        const errEl = document.getElementById("gate-error");
         const navReception = document.getElementById("nav-btn-reception");
         const navStation = document.getElementById("nav-btn-station");
         const navSummary = document.getElementById("nav-btn-summary");
-        const modeBtn = document.getElementById("btn-station-mode-toggle");
-
         const viewReception = document.getElementById("view-reception");
         const viewStation = document.getElementById("view-station");
         const viewSummary = document.getElementById("view-summary");
 
-        if (isStationOnlyMode) {
+        if (!currentRole) {
+          if (gateEl) gateEl.classList.remove("hidden");
+          if (errEl) errEl.style.display = "none";
+          if (passEl) {
+            passEl.value = "";
+            setTimeout(() => passEl.focus(), 40);
+          }
+          return;
+        }
+
+        if (gateEl) gateEl.classList.add("hidden");
+
+        if (currentRole === "station") {
           if (navReception) navReception.style.display = "none";
           if (navSummary) navSummary.style.display = "none";
           if (navStation) {
@@ -1099,69 +1114,61 @@
           if (viewReception) viewReception.classList.remove("active");
           if (viewSummary) viewSummary.classList.remove("active");
           if (viewStation) viewStation.classList.add("active");
-
-          if (modeBtn) {
-            modeBtn.textContent = "🔓 Mở toàn bộ";
-            modeBtn.classList.add("station-locked");
-          }
           renderStationView();
         } else {
           if (navReception) navReception.style.display = "inline-block";
           if (navStation) navStation.style.display = "inline-block";
           if (navSummary) navSummary.style.display = "inline-block";
 
-          if (modeBtn) {
-            modeBtn.textContent = "🔐 Chế độ Bàn khám";
-            modeBtn.classList.remove("station-locked");
+          const hasActiveView =
+            (viewReception && viewReception.classList.contains("active")) ||
+            (viewStation && viewStation.classList.contains("active")) ||
+            (viewSummary && viewSummary.classList.contains("active"));
+
+          if (!hasActiveView) {
+            document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+            document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+            if (navReception) navReception.classList.add("active");
+            if (viewReception) viewReception.classList.add("active");
           }
           renderAll();
+          focusScanInputIfReceptionActive();
         }
       }
 
-      window.openStationLoginModal = function () {
-        const modal = document.getElementById("station-login-modal");
-        const deskSel = document.getElementById("station-initial-desk");
-        const passInput = document.getElementById("station-login-password");
-        if (deskSel) {
-          deskSel.innerHTML = DESKS.map((d) => `<option value="${escapeHtml(d)}" ${d === selectedStationDesk ? "selected" : ""}>${escapeHtml(d)}</option>`).join("");
-        }
-        if (passInput) passInput.value = "";
-        if (modal) {
-          modal.classList.add("open");
-          setTimeout(() => passInput && passInput.focus(), 40);
-        }
-      };
-
-      window.closeStationLoginModal = function () {
-        const modal = document.getElementById("station-login-modal");
-        if (modal) modal.classList.remove("open");
-      };
-
-      window.onClickStationModeButton = function () {
-        if (!isStationOnlyMode) {
-          openStationLoginModal();
-          return;
-        }
-        if (!requireActionPassword("mở lại toàn bộ giao diện (Tiếp đón & Tổng kết)")) return;
-        setStationOnlyMode(false);
-      };
-
-      document.getElementById("station-login-form").addEventListener("submit", (e) => {
+      document.getElementById("entry-login-form").addEventListener("submit", (e) => {
         e.preventDefault();
-        const passInput = document.getElementById("station-login-password");
-        const deskSel = document.getElementById("station-initial-desk");
-        const entered = (passInput ? passInput.value : "").trim();
-        if (entered !== STATION_LOGIN_PASSWORD) {
-          alert("Mật khẩu đăng nhập Bàn khám không chính xác!");
-          if (passInput) passInput.focus();
+        const passEl = document.getElementById("entry-password");
+        const errEl = document.getElementById("gate-error");
+        const entered = (passEl ? passEl.value : "").trim();
+
+        if (entered === FULL_ACCESS_PASSWORD) {
+          currentRole = "full";
+        } else if (entered === STATION_ONLY_PASSWORD) {
+          currentRole = "station";
+        } else {
+          if (errEl) errEl.style.display = "block";
+          if (passEl) {
+            passEl.select();
+            passEl.focus();
+          }
           return;
         }
-        if (deskSel && state.desks[deskSel.value]) {
-          selectedStationDesk = deskSel.value;
-        }
-        closeStationLoginModal();
-        setStationOnlyMode(true);
+
+        if (errEl) errEl.style.display = "none";
+        try {
+          sessionStorage.setItem("phan_ban_kham_role", currentRole);
+        } catch (err) {}
+        applyRoleGate();
       });
+
+      window.logoutToEntryScreen = function () {
+        currentRole = null;
+        try {
+          sessionStorage.removeItem("phan_ban_kham_role");
+        } catch (err) {}
+        applyRoleGate();
+      };
 
       function requireActionPassword(actionLabel = "thao tác này") {
         const entered = prompt(`Nhập mật khẩu để ${actionLabel}:`);
@@ -1467,7 +1474,7 @@
       };
 
       function focusScanInputIfReceptionActive() {
-        if (isStationOnlyMode) return;
+        if (currentRole !== "full") return;
         const receptionView = document.getElementById("view-reception");
         if (receptionView && receptionView.classList.contains("active") && patientNameInputEl) {
           setTimeout(() => {
@@ -1730,7 +1737,7 @@
 
       document.querySelectorAll(".nav-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          if (isStationOnlyMode) return;
+          if (currentRole !== "full") return;
           switchToRealTimeDayIfChanged();
           document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
           document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -2894,7 +2901,7 @@
 
       function renderAll() {
         updateDateDisplay();
-        if (isStationOnlyMode) {
+        if (currentRole === "station") {
           renderStationView();
           return;
         }
@@ -2933,9 +2940,8 @@
       });
 
       updateDateDisplay();
-      applyRoleVisibilityAndView();
+      applyRoleGate();
       initFirebase();
-      focusScanInputIfReceptionActive();
     })();
   </script>
 </body>
