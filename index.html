@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Phân Bàn Khám Khoa Răng</title>
   <!-- SheetJS xuất Excel -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.20.3/dist/xlsx.full.min.js"></script>
   <!-- Firebase Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -1685,11 +1685,9 @@
           );
           if (!candidates.length) return;
 
-          // Duyệt từ cuối danh sách BN thường (số lớn hơn) hoặc giữ theo STT? Chuyển BN thường số nhỏ nhất trước nếu bàn khác trống hơn
           candidates.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
 
           for (const patient of candidates) {
-            // Tìm bàn đích có tải thấp nhất trong nhóm bàn thường
             let bestTarget = null;
             let minTargetLoad = Infinity;
             targetPool.forEach((tName) => {
@@ -1705,10 +1703,8 @@
             if (!bestTarget) break;
             const srcLoad = srcDesk.queue.length + (srcDesk.currentCalling ? 1 : 0);
 
-            // Chỉ chuyển khi bàn PTTT hơn bàn đích ít nhất AUTO_REBALANCE_DELTA (2 BN)
             if (srcLoad - minTargetLoad < AUTO_REBALANCE_DELTA) break;
 
-            // Gỡ khỏi bàn nguồn và chèn đúng vị trí STT ở bàn đích
             const removeIdx = srcDesk.queue.findIndex((x) => x.number === patient.number && x.name === patient.name);
             if (removeIdx === -1) continue;
             const [movedItem] = srcDesk.queue.splice(removeIdx, 1);
